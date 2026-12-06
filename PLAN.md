@@ -113,4 +113,10 @@ Changes from the plan:
 - Art is ~20 hand-drawn sprites plus procedural scenes, palette shuffles and made-up band logos, instead of 150 separate images.
 - Munch eats upward from the bottom edge, not from every edge. Every edge was much too easy in testing.
 
+**Pour reworked to match the reference game** (*Sand Drop! – Color Sort Puzzle*):
+- The painting is falling sand in a tank, with an opening above each cup slot. Openings are 3 cells wide.
+- Grains fall, slide diagonally, and creep along the floor toward the nearest opening.
+- A waiting cup moves to a free opening that shows its color.
+- The solver's "already seen" check includes the board shape, because tap order changes how the sand settles.
+
 Still to do: more sprites; the extra twists (locked blocks, chained Roadies, mixed cups, conveyor supply); haptics; a playtest pass on the difficulty curve.

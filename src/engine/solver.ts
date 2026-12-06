@@ -14,8 +14,13 @@ export function solve(def: LevelDef, budget = 4000): SolveResult {
   const seen = new Set<string>();
   let nodes = 0;
 
-  const key = (s: GameState) =>
-    s.lanes.map((l) => l.length).join(',') + '|' + s.slots.map((u) => (u ? `${u.id}:${u.left}` : '-')).join(',');
+  // The board itself is part of the key: in Pour, the same taps in a different
+  // order leave the sand in a different shape.
+  const key = (s: GameState) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.cells.length; i++) h = Math.imul(h ^ (s.cells[i] + 2), 16777619);
+    return s.lanes.map((l) => l.length).join(',') + '|' + s.slots.map((u) => (u ? `${u.id}:${u.left}` : '-')).join(',') + '|' + (h >>> 0);
+  };
 
   const dfs = (s: GameState): boolean => {
     if (s.remaining === 0) return true;
@@ -27,16 +32,17 @@ export function solve(def: LevelDef, budget = 4000): SolveResult {
 
     const front = frontierColors(s);
     const tried = new Set<string>();
-    const options: { lane: number; score: number }[] = [];
+    const options: { lane: number; score: number; id: number }[] = [];
     s.lanes.forEach((l, i) => {
       const u = l[0];
       if (!u) return;
       const sig = `${u.color}:${u.cap}:${l.length}`;
       if (tried.has(sig)) return;
       tried.add(sig);
-      options.push({ lane: i, score: front.get(u.color) ?? 0 });
+      options.push({ lane: i, score: front.has(u.color) ? 1 : 0, id: u.id });
     });
-    options.sort((a, b) => b.score - a.score);
+    // Units the generator peeled earlier usually belong earlier; reachable colors first.
+    options.sort((a, b) => b.score - a.score || a.id - b.id);
 
     for (const o of options) {
       const s2 = cloneState(s);

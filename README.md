@@ -5,7 +5,7 @@ A free pixel-art puzzle game for the browser, with rock-and-roll art. No ads, no
 ## Two modes
 
 - **🤘 Munch:** Roadies wait in lanes. Tap a lane to send its front Roadie to a slot. It eats blocks of its color from the bottom of the picture upward until its number hits zero. If every slot is full and nobody can reach their color, you're stuck.
-- **🥤 Pour:** the painting sits under gravity. Put cups in the slots and pixels of the matching color on the bottom row pour into them while the columns above slide down.
+- **🥤 Pour:** the painting is colored sand in a glass tank with openings in the floor. Put cups under the openings and sand of the matching color falls into them, while the rest of the painting slides and caves in. A waiting cup moves to another free opening when its color shows up there. Inspired by sand-tank games like *Sand Drop!*, with our own art and rules.
 
 ## Levels
 

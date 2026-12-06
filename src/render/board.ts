@@ -1,5 +1,5 @@
 import { sfx } from '../audio';
-import { cloneState, GameState, LevelDef, newState, Status, status, tap, tick, Unit } from '../engine/game';
+import { addSlot, cloneState, GameState, LevelDef, MOUTH, newState, Status, status, tap, tick, Unit } from '../engine/game';
 
 export const SYMBOLS = ['●', '▲', '■', '◆', '★', '✚', '♥', '☾', '✖', '♣', '⬟', '☀'];
 
@@ -46,7 +46,6 @@ export class Board {
   private particles: Particle[] = [];
   private movers = new Map<number, Mover>();
   private leavers: Leaver[] = [];
-  private colOff: Float32Array;
   private bump: number[] = [];
   private shake = 0;
   private acc = 0;
@@ -63,7 +62,6 @@ export class Board {
     this.def = def;
     this.opts = opts;
     this.state = newState(def);
-    this.colOff = new Float32Array(def.pic.w);
     canvas.addEventListener('pointerdown', this.onPointer);
     window.addEventListener('resize', this.resize);
     this.resize();
@@ -89,7 +87,6 @@ export class Board {
     this.particles = [];
     this.movers.clear();
     this.leavers = [];
-    this.colOff.fill(0);
     this.ended = false;
     this.endAt = 0;
     this.opts.onChange();
@@ -99,8 +96,8 @@ export class Board {
     if (this.extraSlotUsed) return;
     this.extraSlotUsed = true;
     this.helpersUsed++;
-    this.state.slots.push(null);
-    for (const h of this.history) h.slots.push(null);
+    addSlot(this.state);
+    for (const h of this.history) addSlot(h);
     this.ended = false;
     this.endAt = 0;
     this.resize();
@@ -121,7 +118,7 @@ export class Board {
     const px = Math.floor((W - cell * w) / 2);
     const py = pad + Math.floor((picH - cell * h) / 2);
     const nSlots = this.state.slots.length;
-    const slotSize = Math.min(62, ((W - pad * 2) / nSlots) * 0.82, H * 0.1);
+    const slotSize = Math.min(62, (Math.min(W - pad * 2, cell * w) / nSlots) * 0.86, H * 0.1);
     const slotY = pad + picH + 16 + slotSize / 2;
     const laneTop = slotY + slotSize / 2 + 18;
     const nLanes = Math.max(1, this.state.lanes.length);
@@ -131,6 +128,7 @@ export class Board {
   };
 
   private slotX(i: number) {
+    if (this.def.mode === 'pour') return this.L.px + (this.state.openings[i] + 0.5) * this.L.cell;
     const n = this.state.slots.length;
     const { W, pad } = this.L;
     return pad + ((W - pad * 2) / n) * (i + 0.5);
@@ -155,7 +153,6 @@ export class Board {
     const front = this.state.lanes[lane][0];
     if (!front) return;
     const snapshot = cloneState(this.state);
-    const free = this.state.slots.indexOf(null);
     if (!tap(this.state, lane)) {
       this.shake = performance.now();
       sfx.nope();
@@ -164,7 +161,7 @@ export class Board {
     this.history.push(snapshot);
     if (this.history.length > 30) this.history.shift();
     this.movers.set(front.id, { unit: front, fx: this.laneX(lane), fy: this.laneY(0), t0: performance.now() });
-    this.bump[free] = 0;
+    this.bump[this.state.slots.indexOf(front)] = 0;
     sfx.send();
     this.opts.onChange();
   };
@@ -181,7 +178,6 @@ export class Board {
       this.step(now);
     }
     if (steps === 8) this.acc = 0;
-    for (let x = 0; x < this.colOff.length; x++) this.colOff[x] *= Math.exp(-dt / 70);
     this.draw(now);
     if (!this.ended) {
       const st = status(this.state);
@@ -203,16 +199,18 @@ export class Board {
     for (const t of r.taken) {
       this.particles.push({
         x0: px + (t.x + 0.5) * cell,
-        y0: py + (t.y + 0.5) * cell - (this.def.mode === 'pour' ? this.colOff[t.x] * cell : 0),
+        y0: py + (t.y + 0.5) * cell,
         slot: t.slot,
         color: this.def.pic.palette[t.color],
         t0: now,
         dur: this.def.mode === 'pour' ? 380 : 320,
         size: Math.max(3, cell),
       });
-      if (this.def.mode === 'pour') this.colOff[t.x] += 1;
       this.bump[t.slot] = now;
       sfx.blip(t.color);
+    }
+    for (const m of r.shifted) {
+      this.movers.set(m.unit.id, { unit: m.unit, fx: this.slotX(m.from), fy: this.L.slotY, t0: now });
     }
     for (const f of r.finished) {
       this.leavers.push({ unit: f.unit, x: this.slotX(f.slot), y: this.L.slotY, t0: now + 260 });
@@ -246,9 +244,8 @@ export class Board {
       for (let x = 0; x < w; x++) {
         const v = s.cells[y * w + x];
         if (v < 0) continue;
-        const off = s.mode === 'pour' ? this.colOff[x] * cell : 0;
         const X = px + x * cell;
-        const Y = py + y * cell - off;
+        const Y = py + y * cell;
         c.fillStyle = palette[v];
         c.fillRect(X, Y, cell - gap, cell - gap);
         if (cell >= 8) {
@@ -259,6 +256,34 @@ export class Board {
       }
     }
     c.restore();
+
+    // Pour: glass tank floor with a spout above each slot.
+    if (s.mode === 'pour') {
+      const floorY = py + cell * h + 2;
+      c.fillStyle = '#8a80a6';
+      c.fillRect(px - 6, floorY, cell * w + 12, 4);
+      for (const o of s.openings) {
+        const x0 = px + (o - MOUTH) * cell;
+        const x1 = px + (o + MOUTH + 1) * cell;
+        c.clearRect(x0, floorY, x1 - x0, 4);
+        c.fillStyle = '#8a80a6';
+        c.beginPath();
+        c.moveTo(x0 - cell, floorY);
+        c.lineTo(x0 + cell * 0.6, floorY + 10);
+        c.lineTo(x0 + cell * 0.6, floorY + 4);
+        c.lineTo(x0, floorY);
+        c.closePath();
+        c.moveTo(x1 + cell, floorY);
+        c.lineTo(x1 - cell * 0.6, floorY + 10);
+        c.lineTo(x1 - cell * 0.6, floorY + 4);
+        c.lineTo(x1, floorY);
+        c.closePath();
+        c.fill();
+      }
+      c.strokeStyle = 'rgba(200,220,255,0.35)';
+      c.lineWidth = 2;
+      c.strokeRect(px - 6, py - 6, cell * w + 12, cell * h + 10);
+    }
 
     // Slots.
     const shakeX = now - this.shake < 250 ? Math.sin((now - this.shake) / 18) * 5 : 0;

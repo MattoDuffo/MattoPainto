@@ -18,7 +18,7 @@ setSound(save.settings.sound);
 
 const MODE_INFO: Record<Mode, { name: string; blurb: string; icon: string }> = {
   munch: { name: 'Munch', blurb: 'Send Roadies to chew through the picture, one color at a time.', icon: '🤘' },
-  pour: { name: 'Pour', blurb: 'Set cups under the painting and let the pixels pour down into them.', icon: '🥤' },
+  pour: { name: 'Pour', blurb: 'Sand painting in a tank: put cups under the openings and catch each color.', icon: '🥤' },
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) {
@@ -102,7 +102,7 @@ function howTo() {
       el('h3', { textContent: '🤘 Munch' }),
       el('p', { textContent: 'Roadies wait in lanes at the bottom. Tap a lane to send its front Roadie to a free slot. It eats blocks of its own color, starting from the bottom of the picture and tunnelling upward, until its number reaches zero. Then it leaves and frees the slot.' }),
       el('h3', { textContent: '🥤 Pour' }),
-      el('p', { textContent: 'The painting slides down like sand. Tap a lane to put its front cup in a free slot. Pixels of that color on the bottom row pour into the cup, and the column above slides down to fill the gap. A full cup flies away.' }),
+      el('p', { textContent: 'The painting is colored sand in a glass tank with openings in the floor. Tap a lane to put its front cup under a free opening. Sand of that color falls through into the cup, while the rest slides and caves in toward the openings. A waiting cup moves to another free opening when its color shows up there. A full cup flies away.' }),
       el('h3', { textContent: 'Watch your slots' }),
       el('p', { textContent: "If every slot is taken and none of them can reach its color, you're stuck. Look at which colors are reachable before you tap. Higher levels have more colors, fewer slots, and some units are hidden as \"?\" until they reach the front of their lane." }),
       el('h3', { textContent: 'Helpers' }),
