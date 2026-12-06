@@ -95,9 +95,22 @@ The theme is a **rock / music / street-art** style that is ours, not copied from
 6. **Image Import + PWA:** offline install, settings, accessibility.
 7. **Playtest pass:** tune the difficulty curve and fix balance.
 
-## 8. Open questions for you
+## 8. Decisions (answered)
 
-1. The game's name: keep **MattoPainto**?
-2. If you remember the name of the "cups" game, it'll help me match how it feels.
-3. Art style: the rock/music Tours above, or another theme mix?
-4. Should Image Import be in the first version, or later?
+1. Name: **MattoPainto**.
+2. Reference for Pour: "Sand Drop – Color sort puzzle"-style games. Pour follows the description: cups under the painting, pixels slide down into them.
+3. Art: rock/music Tours.
+4. Image Import: in the first version.
+
+## 9. Status (v0.1)
+
+Built: milestones 1–4 and 6, plus part of 5.
+- Both modes are playable, with Undo and +1 Slot.
+- Endless levels across 6 themed tours plus Encore tours, with breather and boss levels.
+- A solver checks every level can be won. Daily puzzles, Image Import, settings (speed, sound, colorblind symbols), offline PWA, GitHub Pages workflow.
+
+Changes from the plan:
+- Art is ~20 hand-drawn sprites plus procedural scenes, palette shuffles and made-up band logos, instead of 150 separate images.
+- Munch eats upward from the bottom edge, not from every edge. Every edge was much too easy in testing.
+
+Still to do: more sprites; the extra twists (locked blocks, chained Roadies, mixed cups, conveyor supply); haptics; a playtest pass on the difficulty curve.
