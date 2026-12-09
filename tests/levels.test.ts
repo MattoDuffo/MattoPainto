@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { newState, runToStable, status, tap } from '../src/engine/game';
+import { solve } from '../src/engine/solver';
+import { makeDaily, makeLevel } from '../src/levels';
+
+const LEVELS = [1, 2, 3, 5, 9, 10, 17, 25, 33, 50, 64, 80, 100, 137, 200, 333];
+
+describe.each(['munch', 'pour'] as const)('%s levels', (mode) => {
+  it.each(LEVELS)('level %i is consistent and winnable', (n) => {
+    const def = makeLevel(n, mode);
+    const cells = [...def.pic.cells].filter((c) => c >= 0);
+    // Units must hold exactly the blocks of each color.
+    const need = new Map<number, number>();
+    for (const c of cells) need.set(c, (need.get(c) ?? 0) + 1);
+    const have = new Map<number, number>();
+    for (const u of def.lanes.flat()) have.set(u.color, (have.get(u.color) ?? 0) + u.cap);
+    expect(have).toEqual(need);
+    expect(solve(def, 6000).solved).toBe(true);
+  });
+
+  it('same level number gives the same level', () => {
+    const a = makeLevel(42, mode);
+    const b = makeLevel(42, mode);
+    expect(a.title).toBe(b.title);
+    expect(a.lanes.flat().map((u) => u.cap)).toEqual(b.lanes.flat().map((u) => u.cap));
+  });
+
+  it('daily level builds', () => {
+    expect(makeDaily(mode, '2026-12-06').lanes.length).toBeGreaterThan(0);
+  });
+});
+
+describe('rules', () => {
+  it('losing when all slots are stuck', () => {
+    const def = makeLevel(1, 'munch');
+    const s = newState(def);
+    // Playing the lanes greedily in order eventually ends, won or lost, never hangs.
+    let guard = 0;
+    while (status(s) === 'playing' && guard++ < 500) {
+      const lane = s.lanes.findIndex((l) => l.length > 0);
+      if (lane < 0 || !tap(s, lane)) break;
+      runToStable(s);
+    }
+    expect(['won', 'lost']).toContain(status(s));
+  });
+});
