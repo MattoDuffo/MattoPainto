@@ -37,7 +37,8 @@ export interface LevelShape {
 export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   const n = level;
   const kind = kindOf(n);
-  let colors = Math.min(9, 3 + Math.floor(n / 5));
+  // 3 colors at the start, 9 by level 30, then one more every 15 levels up to 12.
+  let colors = n < 30 ? 3 + Math.floor(n / 5) : Math.min(12, 9 + Math.floor((n - 30) / 15));
   let layers = Math.min(20, 3 + Math.floor(n / 4));
   const lanes = n < 4 ? 2 : n < 15 ? 3 : n < 60 ? 4 : 5;
   const slots = n < 50 ? 5 : 4;
@@ -51,7 +52,7 @@ export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   if (kind === 'boss') {
     swaps = Math.floor(swaps * 1.6) + 6;
     layers += 3;
-    colors = Math.min(10, colors + 1);
+    colors = Math.min(12, colors + 1);
   }
   const diff: Difficulty = {
     lanes,
