@@ -2,23 +2,20 @@ import './style.css';
 import { setSound } from './audio';
 import { imageToPicture } from './art/import';
 import { LevelDef, Mode, Picture, Status } from './engine/game';
-import { LEVELS_PER_TOUR, levelPicture, makeCustom, makeDaily, makeLevel, todayKey, tourOf } from './levels';
+import { LEVELS_PER_TOUR, levelPicture, todayKey, tourOf } from './levels';
+import { buildLevelAsync, Play } from './play';
 import { Board, drawPicture } from './render/board';
 import { load, reset, SaveData, Speed, store, TICK_MS } from './save';
-
-type Play =
-  | { kind: 'level'; mode: Mode; n: number }
-  | { kind: 'daily'; mode: Mode; key: string }
-  | { kind: 'custom'; mode: Mode; pic: Picture; level: number; name: string };
 
 const app = document.getElementById('app')!;
 let save: SaveData = load();
 let board: Board | null = null;
+let startToken = {};
 setSound(save.settings.sound);
 
 const MODE_INFO: Record<Mode, { name: string; blurb: string; icon: string }> = {
   munch: { name: 'Munch', blurb: 'Send Roadies to chew through the picture, one color at a time.', icon: '🤘' },
-  pour: { name: 'Pour', blurb: 'Sand painting in a tank: put cups under the openings and catch each color.', icon: '🥤' },
+  pour: { name: 'Pour', blurb: 'A sand painting over a sieve: set out cups and catch each color as it falls.', icon: '🥤' },
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { cls?: string } = {}, ...kids: (Node | string)[]) {
@@ -31,6 +28,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 
 function screen(...kids: Node[]) {
+  startToken = {};
   board?.destroy();
   board = null;
   app.replaceChildren(...kids);
@@ -102,9 +100,9 @@ function howTo() {
       el('h3', { textContent: '🤘 Munch' }),
       el('p', { textContent: 'Roadies wait in lanes at the bottom. Tap a lane to send its front Roadie to a free slot. It eats blocks of its own color, starting from the bottom of the picture and tunnelling upward, until its number reaches zero. Then it leaves and frees the slot.' }),
       el('h3', { textContent: '🥤 Pour' }),
-      el('p', { textContent: 'The painting is colored sand in a glass tank with openings in the floor. Tap a lane to put its front cup under a free opening. Sand of that color falls through into the cup, while the rest slides and caves in toward the openings. A waiting cup moves to another free opening when its color shows up there. A full cup flies away.' }),
+      el('p', { textContent: 'The painting is colored sand in a glass tank whose floor is a sieve. Tap a lane to put its front cup under the tank. Any sand of that color touching the floor falls through into the cup, and the sand above slides down to fill the gaps. A full cup flies away.' }),
       el('h3', { textContent: 'Watch your slots' }),
-      el('p', { textContent: "If every slot is taken and none of them can reach its color, you're stuck. Look at which colors are reachable before you tap. Higher levels have more colors, fewer slots, and some units are hidden as \"?\" until they reach the front of their lane." }),
+      el('p', { textContent: "If every slot is taken and none of them can reach its color, you're stuck. Look at which colors are reachable before you tap. Every picture is 128×128. Higher levels have more colors, spread over more separate layers, so the same color comes back again and again. They also have fewer slots, and some units are hidden as \"?\" until they reach the front of their lane." }),
       el('h3', { textContent: 'Helpers' }),
       el('p', { textContent: 'Undo and +1 Slot are always free. Using them costs a star on that level, nothing more.' }),
     ),
@@ -147,17 +145,16 @@ function levels(mode: Mode) {
 
 // ---------------- Game ----------------
 
-function build(p: Play): LevelDef {
-  if (p.kind === 'level') return makeLevel(p.n, p.mode);
-  if (p.kind === 'daily') return makeDaily(p.mode, p.key);
-  return makeCustom(p.pic, p.mode, p.level, p.name);
-}
-
 function start(p: Play) {
-  screen(el('main', { cls: 'loading' }, el('div', { cls: 'spinner' }), el('p', { textContent: 'Tuning up…' })));
-  setTimeout(() => play(p, build(p)), 30);
+  screen(el('main', { cls: 'loading' }, el('div', { cls: 'spinner' }), el('p', { textContent: 'Tuning up…' }), el('button', { cls: 'link', textContent: 'Back', onclick: home })));
+  const token = (startToken = {});
+  void buildLevelAsync(p).then((def) => {
+    if (token !== startToken) return; // the player left before it was ready
+    play(p, def);
+    // Build the next level while this one is played.
+    if (p.kind === 'level') void buildLevelAsync({ ...p, n: p.n + 1 });
+  });
 }
-
 function play(p: Play, def: LevelDef) {
   const undoBtn = el('button', { cls: 'pill', textContent: '↶ Undo' });
   const slotBtn = el('button', { cls: 'pill', textContent: '+1 Slot' });
@@ -243,7 +240,7 @@ function importScreen() {
   let file: File | null = null;
   const prev = el('canvas', { cls: 'preview big' });
   const info = el('p', { cls: 'muted', textContent: 'Pick a picture from your device. It never leaves your phone or computer.' });
-  const size = select([16, 20, 24, 32, 40], 24, (n) => `${n}×${n}`);
+  const size = select([32, 64, 96, 128], 128, (n) => `${n}×${n}`);
   const colors = select([3, 4, 5, 6, 7, 8, 10], 6, (n) => `${n} colors`);
   const diff = select([3, 20, 50, 100, 180], 20, (n) => ({ 3: 'Chill', 20: 'Normal', 50: 'Tricky', 100: 'Hard', 180: 'Brutal' })[n]!);
   const playBtns = (['munch', 'pour'] as Mode[]).map((m) =>

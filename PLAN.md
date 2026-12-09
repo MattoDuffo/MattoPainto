@@ -119,4 +119,11 @@ Changes from the plan:
 - A waiting cup moves to a free opening that shows its color.
 - The solver's "already seen" check includes the board shape, because tap order changes how the sand settles.
 
+**128×128 for all levels:**
+- Picture size is fixed. Difficulty comes from how many colors there are, how many separate layers they come back in (up to 20), the scrambled order, slots and hidden units.
+- Units take `cap/30` blocks per tick.
+- Munch uses a priority queue per color. Pour's sand only updates grains next to an emptied cell.
+- Pour's floor is now a sieve. Cups take in the order they were sent out, so a plan that keeps several cups going at once replays exactly.
+- Levels build in a Web Worker, and the next level is pre-built during play.
+
 Still to do: more sprites; the extra twists (locked blocks, chained Roadies, mixed cups, conveyor supply); haptics; a playtest pass on the difficulty curve.

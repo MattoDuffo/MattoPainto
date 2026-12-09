@@ -20,20 +20,39 @@ export function kindOf(level: number): LevelKind {
   return 'normal';
 }
 
-/** Difficulty rises smoothly with the level number, with no upper end. */
-export function difficultyFor(level: number, mode: Mode): { diff: Difficulty; size: number; colors: number } {
+/** Every level is a 128×128 picture; size never changes with difficulty. */
+export const SIZE = 128;
+
+export interface LevelShape {
+  diff: Difficulty;
+  colors: number; // how many colors the picture keeps
+  layers: number; // how many separate bands those colors are spread over
+}
+
+/**
+ * Difficulty rises smoothly with the level number, with no upper end. It comes
+ * from the colors: how many there are, how many separate layers they come back
+ * in, and how scrambled the order of units is. Never from picture size.
+ */
+export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   const n = level;
   const kind = kindOf(n);
-  const size = Math.min(mode === 'munch' ? 36 : 32, 15 + Math.floor(n / 4));
-  const colors = Math.min(10, 3 + Math.floor(n / 6));
+  let colors = Math.min(9, 3 + Math.floor(n / 5));
+  let layers = Math.min(20, 3 + Math.floor(n / 4));
   const lanes = n < 4 ? 2 : n < 15 ? 3 : n < 60 ? 4 : 5;
   const slots = n < 50 ? 5 : 4;
-  const cells = size * size;
-  const targetUnits = Math.min(60, 8 + Math.floor(n / 2));
+  const targetUnits = Math.min(70, 10 + Math.floor(n / 2));
   const capMid = Math.max(4, Math.round(cells / targetUnits));
   let swaps = Math.min(400, Math.floor(n * 1.4));
-  if (kind === 'breather') swaps = Math.floor(swaps * 0.35);
-  if (kind === 'boss') swaps = Math.floor(swaps * 1.6) + 6;
+  if (kind === 'breather') {
+    swaps = Math.floor(swaps * 0.35);
+    layers = Math.max(3, layers - 4);
+  }
+  if (kind === 'boss') {
+    swaps = Math.floor(swaps * 1.6) + 6;
+    layers += 3;
+    colors = Math.min(10, colors + 1);
+  }
   const diff: Difficulty = {
     lanes,
     slots,
@@ -43,25 +62,27 @@ export function difficultyFor(level: number, mode: Mode): { diff: Difficulty; si
     window: 1 + Math.min(8, Math.floor(n / 12)),
     hiddenFrac: n < 25 ? 0 : Math.min(0.45, (n - 25) / 160),
   };
-  return { diff, size, colors };
+  return { diff, colors, layers };
+}
+
+function levelArt(level: number, mode: Mode) {
+  const rng = mulberry32(hashString(`${mode}:${level}`));
+  const { theme } = tourOf(level);
+  const shape = difficultyFor(level);
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers);
+  return { rng, theme, shape, art, pic: reduceColors(art.pic, shape.colors) };
 }
 
 export function makeLevel(level: number, mode: Mode): LevelDef {
-  const rng = mulberry32(hashString(`${mode}:${level}`));
-  const { theme } = tourOf(level);
-  const { diff, size, colors } = difficultyFor(level, mode);
-  const art = composeArt(theme, size, size, rng);
-  const pic = reduceColors(art.pic, colors);
+  const { rng, theme, shape, art, pic } = levelArt(level, mode);
   const kind = kindOf(level);
   const sub = kind === 'boss' ? 'Boss level' : kind === 'breather' ? 'Breather' : theme.name;
-  return buildLevel(pic, mode, diff, rng, `Level ${level} · ${art.name}`, sub);
+  return buildLevel(pic, mode, shape.diff, rng, `Level ${level} · ${art.name}`, sub);
 }
 
 /** Just the picture for a level (no solving), for menus. Same art as makeLevel. */
 export function levelPicture(level: number, mode: Mode): Picture {
-  const rng = mulberry32(hashString(`${mode}:${level}`));
-  const { size, colors } = difficultyFor(level, mode);
-  return reduceColors(composeArt(tourOf(level).theme, size, size, rng).pic, colors);
+  return levelArt(level, mode).pic;
 }
 
 export function todayKey(d = new Date()): string {
@@ -71,14 +92,14 @@ export function todayKey(d = new Date()): string {
 export function makeDaily(mode: Mode, key = todayKey()): LevelDef {
   const rng = mulberry32(hashString(`daily:${mode}:${key}`));
   const theme = THEMES[hashString(key) % THEMES.length];
-  const { diff, size, colors } = difficultyFor(70, mode);
-  const art = composeArt(theme, size, size, rng);
-  const pic = reduceColors(art.pic, colors);
-  return buildLevel(pic, mode, diff, rng, `Daily · ${art.name}`, key);
+  const shape = difficultyFor(70);
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers);
+  const pic = reduceColors(art.pic, shape.colors);
+  return buildLevel(pic, mode, shape.diff, rng, `Daily · ${art.name}`, key);
 }
 
 export function makeCustom(pic: Picture, mode: Mode, level: number, name: string): LevelDef {
   const rng = mulberry32(hashString(`custom:${name}:${level}`));
-  const { diff } = difficultyFor(level, mode);
+  const { diff } = difficultyFor(level, pic.w * pic.h);
   return buildLevel(pic, mode, diff, rng, name, 'Your image');
 }

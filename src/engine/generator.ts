@@ -1,4 +1,4 @@
-import { frontierColors, LevelDef, Mode, newState, Picture, slotFor, stepSand, tick, Unit } from './game';
+import { frontierColors, LevelDef, Mode, newState, Picture, rateFor, runToStable, slotFor, stepSand, tick, Unit } from './game';
 import { Rng, randInt } from './rng';
 import { solve } from './solver';
 
@@ -25,14 +25,19 @@ export function buildLevel(
   title: string,
   subtitle: string,
 ): LevelDef {
-  const seq = peel(pic, mode, diff, rng);
+  // Pour plans keep several cups going at once, like a real player, and replay
+  // exactly because cups take in the order they were sent out.
+  const seq = mode === 'pour' ? peelTogether(pic, diff, rng) : peel(pic, mode, diff, rng);
 
-  let swaps = diff.swaps;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  // Each failed check replays the whole level, so Pour starts gentler and
+  // tries fewer times.
+  let swaps = mode === 'pour' ? Math.min(diff.swaps, seq.length) : diff.swaps;
+  const tries = mode === 'pour' ? 3 : 5;
+  for (let attempt = 0; attempt < tries; attempt++) {
     const order = scramble(seq, swaps, diff.window, rng);
     const def = makeDef(pic, mode, order, diff, rng, title, subtitle);
-    if (solve(def, mode === 'pour' ? 700 : 1200).solved) return def;
-    swaps = Math.floor(swaps / 2);
+    if (solve(def, mode === 'pour' ? seq.length * 2 : 1200).solved) return def;
+    swaps = Math.floor(swaps / 3);
   }
   // The unscrambled peel order with plenty of slots is always winnable.
   return makeDef(pic, mode, seq, { ...diff, hiddenFrac: 0 }, rng, title, subtitle);
@@ -62,13 +67,14 @@ function peel(pic: Picture, mode: Mode, diff: Difficulty, rng: Rng): Unit[] {
     const cap = niceCap(randInt(rng, diff.capMin, diff.capMax));
     // Play this one unit alone, the same way the game would.
     const slot = slotFor(s, color);
-    const cup: Unit = { id: 0, color, cap, left: cap, hidden: false };
+    const rate = rateFor(cap);
+    const cup: Unit = { id: 0, color, cap, left: cap, rate, hidden: false };
     s.slots[slot] = cup;
     let n = 0;
     for (;;) {
       const r = tick(s);
       n += r.taken.length;
-      if (r.finished.length || (r.taken.length === 0 && r.shifted.length === 0 && !r.moved)) break;
+      if (r.finished.length || (r.taken.length === 0 && !r.moved)) break;
     }
     const at = s.slots.indexOf(cup);
     if (at >= 0) s.slots[at] = null;
@@ -77,16 +83,66 @@ function peel(pic: Picture, mode: Mode, diff: Difficulty, rng: Rng): Unit[] {
       prev.cap += n;
       prev.left = prev.cap;
     } else if (n > 0) {
-      units.push({ id: id++, color, cap: n, left: n, hidden: false });
+      units.push({ id: id++, color, cap: n, left: n, rate, hidden: false });
     }
     if (n > 0) prevSlot = slot;
   }
   return units;
 }
 
+/**
+ * Pour: a greedy player who keeps every opening busy. A cup goes under a free
+ * opening that shows a color; cups that stall wait. When nothing can move and
+ * no free opening shows a color, the stalled cup that has taken the least is
+ * sized down to what it holds, which frees its opening.
+ */
+export function peelTogether(pic: Picture, diff: Difficulty, rng: Rng): Unit[] {
+  const s = newState({ mode: 'pour', pic, lanes: [], slots: diff.slots, title: '', subtitle: '' });
+  const units: Unit[] = [];
+  let id = 1;
+  for (let guard = 0; guard < 20000; guard++) {
+    runToStable(s);
+    if (s.remaining === 0) break;
+    const seen = s.slots.includes(null) ? frontierColors(s) : new Map<number, number>();
+    // Colors already being caught don't need another cup yet.
+    for (const u of s.slots) if (u) seen.delete(u.color);
+    if (seen.size) {
+      const total = [...seen.values()].reduce((a, b) => a + b, 0);
+      let r = rng() * total;
+      let color = [...seen.keys()][0];
+      for (const [c, n] of seen) {
+        r -= n;
+        if (r <= 0) {
+          color = c;
+          break;
+        }
+      }
+      const cap = niceCap(randInt(rng, diff.capMin, diff.capMax));
+      const u: Unit = { id: id++, color, cap, left: cap, rate: rateFor(cap), hidden: false };
+      s.slots[slotFor(s, color)] = u;
+      units.push(u);
+      continue;
+    }
+    // Everyone is stuck: size down the stalled cup that has taken the least.
+    let best = -1;
+    s.slots.forEach((u, j) => {
+      if (u && (best < 0 || u.cap - u.left < s.slots[best]!.cap - s.slots[best]!.left)) best = j;
+    });
+    if (best < 0) break;
+    const u = s.slots[best]!;
+    u.cap -= u.left;
+    u.left = 0;
+    s.slots[best] = null;
+  }
+  // Cups still out when the picture runs empty hold only what they caught.
+  for (const u of s.slots) if (u) u.cap -= u.left;
+  return units.filter((u) => u.cap > 0).map((u) => ({ ...u, left: u.cap }));
+}
+
 function niceCap(n: number): number {
   if (n <= 10) return n;
-  return Math.round(n / 5) * 5;
+  if (n <= 100) return Math.round(n / 5) * 5;
+  return Math.round(n / 10) * 10;
 }
 
 function scramble(seq: Unit[], swaps: number, window: number, rng: Rng): Unit[] {
@@ -99,7 +155,7 @@ function scramble(seq: Unit[], swaps: number, window: number, rng: Rng): Unit[] 
   return out;
 }
 
-function makeDef(
+export function makeDef(
   pic: Picture,
   mode: Mode,
   order: Unit[],

@@ -5,15 +5,15 @@ A free pixel-art puzzle game for the browser, with rock-and-roll art. No ads, no
 ## Two modes
 
 - **🤘 Munch:** Roadies wait in lanes. Tap a lane to send its front Roadie to a slot. It eats blocks of its color from the bottom of the picture upward until its number hits zero. If every slot is full and nobody can reach their color, you're stuck.
-- **🥤 Pour:** the painting is colored sand in a glass tank with openings in the floor. Put cups under the openings and sand of the matching color falls into them, while the rest of the painting slides and caves in. A waiting cup moves to another free opening when its color shows up there. Inspired by sand-tank games like *Sand Drop!*, with our own art and rules.
+- **🥤 Pour:** the painting is colored sand in a glass tank whose floor is a sieve. Send out cups, and sand of a cup's color touching the floor falls through into it while the rest slides down and caves in. Inspired by sand-tank games like *Sand Drop!*, with our own art and rules.
 
 ## Levels
 
 - Levels never run out. Each level number always builds the same level, so level 137 is the same for everyone.
 - Every 50 levels is a themed tour: Garage, Metal, Punk, Synthwave, Hip-Hop, Festival. After that come Encore tours.
-- Difficulty rises with the level number: bigger pictures, more colors, more lanes, fewer slots, a more scrambled order, and hidden `?` units.
+- **Every picture is 128×128.** Difficulty never comes from size. It comes from the colors: more of them, spread over more separate layers so the same color keeps coming back, plus a more scrambled order, fewer slots and hidden `?` units. Roadies and cups take many blocks per tick, so a unit still empties in about a second.
 - Every 5th level is a breather and every 10th is a boss.
-- A built-in solver checks that every generated level can be won.
+- A built-in solver checks that every generated level can be won. Levels are built on a background thread, and the next level is built while you play.
 - **Daily** puzzles for each mode, the same for everyone that day.
 - **Your image:** turn any picture on your device into a level for either mode. It is processed locally and never uploaded.
 

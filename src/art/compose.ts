@@ -72,12 +72,16 @@ export interface Art {
 type Rgb = string[]; // css hex per cell
 
 /** Draws an original picture of size w×h in the given theme. */
-export function composeArt(theme: Theme, w: number, h: number, rng: Rng): Art {
+export function composeArt(theme: Theme, w: number, h: number, rng: Rng, layers = 4): Art {
   const fg = shuffle(rng, theme.fg.slice());
   const roles: Record<string, string> = { o: theme.o, a: fg[0], b: fg[1], c: fg[2], d: fg[3] };
   const bgCols = shuffle(rng, theme.bg.slice());
+  // From 8 layers on, the subject's own colors also turn up in the background,
+  // so the same color sits in several separate places.
+  const extra = Math.max(0, Math.min(4, Math.floor((layers - 6) / 2)));
+  const lp = [...bgCols, ...fg.slice(0, extra), ...(layers >= 14 ? [theme.o] : [])];
   const out: Rgb = new Array(w * h).fill(bgCols[0]);
-  drawBackground(out, w, h, pick(rng, theme.backgrounds), bgCols, roles, rng);
+  drawBackground(out, w, h, pick(rng, theme.backgrounds), lp, layers, roles, rng);
 
   let subject = pick(rng, theme.sprites);
   let name = subject;
@@ -102,49 +106,80 @@ function titleCase(s: string) {
     .join(' ');
 }
 
-function drawBackground(out: Rgb, w: number, h: number, kind: Bg, bg: string[], roles: Record<string, string>, rng: Rng) {
+/** A run of n colors from the palette with no two neighbours the same. */
+function layerColors(n: number, lp: string[], rng: Rng): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    let c = pick(rng, lp);
+    for (let t = 0; t < 8 && lp.length > 1 && c === out[i - 1]; t++) c = pick(rng, lp);
+    out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Background in `layers` bands. More layers means the same colors come back in
+ * more separate places, which is what makes later levels harder.
+ */
+function drawBackground(out: Rgb, w: number, h: number, kind: Bg, lp: string[], layers: number, roles: Record<string, string>, rng: Rng) {
   const cx = (w - 1) / 2;
   const cy = (h - 1) / 2;
+  const L = Math.max(2, layers);
+  const cols = layerColors(L * 2 + 2, lp, rng);
+  const waves = 1 + Math.floor(rng() * 3);
+  const amp = rng() * (h / L) * 0.6;
+  const phase = rng() * Math.PI * 2;
+  const maxR = Math.hypot(cx, cy);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let c = bg[0];
+      let c = cols[0];
       switch (kind) {
         case 'bands': {
-          const n = 3 + (w > 24 ? 2 : 0);
-          c = bg[Math.floor((y / h) * n) % bg.length];
+          const yy = y + Math.sin((x / w) * Math.PI * 2 * waves + phase) * amp;
+          c = cols[Math.max(0, Math.min(L - 1, Math.floor((yy / h) * L)))];
           break;
         }
         case 'rays': {
           const a = Math.atan2(y - cy, x - cx);
-          c = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 12) % 2 ? bg[0] : bg[1];
+          c = cols[Math.floor(((a + Math.PI) / (2 * Math.PI)) * L * 2) % (L * 2)];
           break;
         }
         case 'checker': {
-          const s = Math.max(2, Math.floor(w / 8));
-          c = (Math.floor(x / s) + Math.floor(y / s)) % 2 ? bg[0] : bg[1];
+          const n = Math.max(2, Math.ceil(L / 2) + 1);
+          const sx = Math.floor((x / w) * n);
+          const sy = Math.floor((y / h) * n);
+          c = cols[(sx + sy * 3) % cols.length];
           break;
         }
         case 'rings': {
           const d = Math.hypot(x - cx, y - cy);
-          c = bg[Math.floor(d / Math.max(2, w / 10)) % bg.length];
+          c = cols[Math.min(cols.length - 1, Math.floor((d / maxR) * L))];
           break;
         }
-        case 'split':
-          c = x + y < w ? bg[0] : bg[1];
+        case 'split': {
+          const t = (x + y) / (w + h - 2);
+          const yy = t + Math.sin(t * Math.PI * 2 * waves + phase) * 0.03;
+          c = cols[Math.max(0, Math.min(L - 1, Math.floor(yy * L)))];
           break;
-        case 'stars':
-          c = bg[0];
+        }
+        case 'stars': {
+          const n = Math.max(2, Math.ceil(L / 2));
+          c = cols[Math.min(n - 1, Math.floor((y / h) * n))];
           break;
+        }
         case 'sunset': {
           const horizon = Math.floor(h * 0.62);
           if (y < horizon) {
-            c = bg[Math.min(bg.length - 1, Math.floor((y / horizon) * bg.length))];
+            const n = Math.max(3, Math.ceil(L / 2));
+            c = cols[Math.min(n - 1, Math.floor((y / horizon) * n))];
             const r = w * 0.3;
             const d = Math.hypot(x - cx, y - horizon);
-            if (d < r && !(y > horizon - r * 0.6 && (horizon - y) % 3 === 0)) c = y < horizon - r * 0.5 ? roles.a : roles.b;
+            const stripe = Math.max(2, Math.round(h / 40));
+            if (d < r && !(y > horizon - r * 0.6 && Math.floor((horizon - y) / stripe) % 3 === 0)) c = y < horizon - r * 0.5 ? roles.a : roles.b;
           } else {
             const gy = y - horizon;
-            const line = gy % 3 === 0 || Math.abs(((x - cx) * 3) / (gy + 2)) % 4 < 0.6;
+            const step = Math.max(3, Math.round(h / 30));
+            const line = gy % step < Math.max(1, step / 3) || Math.abs(((x - cx) * step) / (gy + step)) % (step + 1) < 1.2;
             c = line ? roles.d : roles.o;
           }
           break;
@@ -154,8 +189,17 @@ function drawBackground(out: Rgb, w: number, h: number, kind: Bg, bg: string[], 
     }
   }
   if (kind === 'stars') {
-    const n = Math.floor((w * h) / 40);
-    for (let i = 0; i < n; i++) out[randInt(rng, 0, h - 1) * w + randInt(rng, 0, w - 1)] = roles.c;
+    const n = Math.floor((w * h) / 250);
+    const r = Math.max(0, Math.round(w / 100));
+    for (let i = 0; i < n; i++) {
+      const sx = randInt(rng, 0, w - 1);
+      const sy = randInt(rng, 0, h - 1);
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const X = sx + dx;
+        const Y = sy + dy;
+        if (X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = roles.c;
+      }
+    }
   }
 }
 

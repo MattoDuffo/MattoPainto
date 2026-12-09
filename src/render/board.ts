@@ -1,5 +1,5 @@
 import { sfx } from '../audio';
-import { addSlot, cloneState, GameState, LevelDef, MOUTH, newState, Status, status, tap, tick, Unit } from '../engine/game';
+import { addSlot, cloneState, GameState, LevelDef, newState, Status, status, tap, tick, Unit } from '../engine/game';
 
 export const SYMBOLS = ['●', '▲', '■', '◆', '★', '✚', '♥', '☾', '✖', '♣', '⬟', '☀'];
 
@@ -54,6 +54,9 @@ export class Board {
   private ended = false;
   private endAt = 0;
   private opts: BoardOptions;
+  private off = document.createElement('canvas');
+  private img: ImageData | null = null;
+  private rgb: Uint32Array = new Uint32Array(0);
   private L = { W: 0, H: 0, cell: 0, px: 0, py: 0, slotY: 0, slotSize: 0, laneTop: 0, laneW: 0, unit: 0, pad: 10 };
 
   constructor(canvas: HTMLCanvasElement, def: LevelDef, opts: BoardOptions) {
@@ -104,6 +107,26 @@ export class Board {
     this.opts.onChange();
   }
 
+  /** Writes the current cells into a w×h image, one pixel per block. */
+  private paintPicture() {
+    const { w, h, palette } = this.def.pic;
+    if (!this.img) {
+      this.off.width = w;
+      this.off.height = h;
+      this.img = new ImageData(w, h);
+      this.rgb = new Uint32Array(palette.length);
+      palette.forEach((col, i) => {
+        const n = parseInt(col.slice(1), 16);
+        // ImageData is RGBA in memory; on little-endian that is 0xAABBGGRR.
+        this.rgb[i] = (0xff << 24) | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255);
+      });
+    }
+    const px = new Uint32Array(this.img.data.buffer);
+    const cells = this.state.cells;
+    for (let i = 0; i < cells.length; i++) px[i] = cells[i] >= 0 ? this.rgb[cells[i]] : 0;
+    this.off.getContext('2d')!.putImageData(this.img, 0, 0);
+  }
+
   private resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = this.canvas.clientWidth;
@@ -114,11 +137,12 @@ export class Board {
     const { w, h } = this.def.pic;
     const pad = 10;
     const picH = H * 0.52;
-    const cell = Math.max(2, Math.floor(Math.min((W - pad * 2) / w, picH / h)));
-    const px = Math.floor((W - cell * w) / 2);
-    const py = pad + Math.floor((picH - cell * h) / 2);
+    // Fractional cell size: a 128×128 picture fills the space at any screen size.
+    const cell = Math.min((W - pad * 2) / w, picH / h);
+    const px = Math.round((W - cell * w) / 2);
+    const py = pad + Math.round((picH - cell * h) / 2);
     const nSlots = this.state.slots.length;
-    const slotSize = Math.min(62, (Math.min(W - pad * 2, cell * w) / nSlots) * 0.86, H * 0.1);
+    const slotSize = Math.min(62, ((W - pad * 2) / nSlots) * 0.82, H * 0.1);
     const slotY = pad + picH + 16 + slotSize / 2;
     const laneTop = slotY + slotSize / 2 + 18;
     const nLanes = Math.max(1, this.state.lanes.length);
@@ -128,7 +152,6 @@ export class Board {
   };
 
   private slotX(i: number) {
-    if (this.def.mode === 'pour') return this.L.px + (this.state.openings[i] + 0.5) * this.L.cell;
     const n = this.state.slots.length;
     const { W, pad } = this.L;
     return pad + ((W - pad * 2) / n) * (i + 0.5);
@@ -196,7 +219,13 @@ export class Board {
   private step(now: number) {
     const { cell, px, py } = this.L;
     const r = tick(this.state);
+    // Units take many blocks per tick on big pictures: show a few as flying bits.
+    const perSlot = new Map<number, number>();
     for (const t of r.taken) {
+      const n = perSlot.get(t.slot) ?? 0;
+      perSlot.set(t.slot, n + 1);
+      this.bump[t.slot] = now;
+      if (n >= 4 || this.particles.length > 400) continue;
       this.particles.push({
         x0: px + (t.x + 0.5) * cell,
         y0: py + (t.y + 0.5) * cell,
@@ -204,14 +233,10 @@ export class Board {
         color: this.def.pic.palette[t.color],
         t0: now,
         dur: this.def.mode === 'pour' ? 380 : 320,
-        size: Math.max(3, cell),
+        size: Math.max(4, cell * 2.5),
       });
-      this.bump[t.slot] = now;
-      sfx.blip(t.color);
     }
-    for (const m of r.shifted) {
-      this.movers.set(m.unit.id, { unit: m.unit, fx: this.slotX(m.from), fy: this.L.slotY, t0: now });
-    }
+    if (r.taken.length) sfx.blip(r.taken[0].color);
     for (const f of r.finished) {
       this.leavers.push({ unit: f.unit, x: this.slotX(f.slot), y: this.L.slotY, t0: now + 260 });
       setTimeout(() => sfx.full(), 260);
@@ -223,7 +248,7 @@ export class Board {
   private draw(now: number) {
     const c = this.ctx;
     const { W, H, cell, px, py, slotY, slotSize } = this.L;
-    const { w, h, palette } = this.def.pic;
+    const { w, h } = this.def.pic;
     const s = this.state;
     c.clearRect(0, 0, W, H);
 
@@ -234,55 +259,24 @@ export class Board {
     c.fill();
     c.fillStyle = '#2a2339';
     c.fillRect(px, py, cell * w, cell * h);
-    c.save();
-    c.beginPath();
-    c.rect(px, py, cell * w, cell * h);
-    c.clip();
-    const gap = cell >= 6 ? 1 : 0;
-    const symbols = this.opts.symbols() && cell >= 14;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const v = s.cells[y * w + x];
-        if (v < 0) continue;
-        const X = px + x * cell;
-        const Y = py + y * cell;
-        c.fillStyle = palette[v];
-        c.fillRect(X, Y, cell - gap, cell - gap);
-        if (cell >= 8) {
-          c.fillStyle = 'rgba(255,255,255,0.13)';
-          c.fillRect(X, Y, cell - gap, Math.max(1, cell * 0.18));
-        }
-        if (symbols) this.symbol(X + cell / 2, Y + cell / 2, v, cell * 0.6);
+    this.paintPicture();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(this.off, px, py, cell * w, cell * h);
+    if (this.opts.symbols() && cell >= 14) {
+      for (let i = 0; i < s.cells.length; i++) {
+        const v = s.cells[i];
+        if (v >= 0) this.symbol(px + ((i % w) + 0.5) * cell, py + (Math.floor(i / w) + 0.5) * cell, v, cell * 0.6);
       }
     }
-    c.restore();
 
-    // Pour: glass tank floor with a spout above each slot.
+    // Pour: glass tank whose floor is a sieve.
     if (s.mode === 'pour') {
-      const floorY = py + cell * h + 2;
+      const floorY = py + cell * h + 3;
       c.fillStyle = '#8a80a6';
-      c.fillRect(px - 6, floorY, cell * w + 12, 4);
-      for (const o of s.openings) {
-        const x0 = px + (o - MOUTH) * cell;
-        const x1 = px + (o + MOUTH + 1) * cell;
-        c.clearRect(x0, floorY, x1 - x0, 4);
-        c.fillStyle = '#8a80a6';
-        c.beginPath();
-        c.moveTo(x0 - cell, floorY);
-        c.lineTo(x0 + cell * 0.6, floorY + 10);
-        c.lineTo(x0 + cell * 0.6, floorY + 4);
-        c.lineTo(x0, floorY);
-        c.closePath();
-        c.moveTo(x1 + cell, floorY);
-        c.lineTo(x1 - cell * 0.6, floorY + 10);
-        c.lineTo(x1 - cell * 0.6, floorY + 4);
-        c.lineTo(x1, floorY);
-        c.closePath();
-        c.fill();
-      }
+      for (let x = px - 6; x < px + cell * w + 6; x += 6) c.fillRect(x, floorY, 4, 3);
       c.strokeStyle = 'rgba(200,220,255,0.35)';
       c.lineWidth = 2;
-      c.strokeRect(px - 6, py - 6, cell * w + 12, cell * h + 10);
+      c.strokeRect(px - 6, py - 6, cell * w + 12, cell * h + 12);
     }
 
     // Slots.
@@ -503,18 +497,23 @@ function shade(hex: string, amt: number): string {
 
 /** Draws a whole picture into a canvas (menus, previews and the win reveal). */
 export function drawPicture(canvas: HTMLCanvasElement, pic: { w: number; h: number; palette: string[]; cells: Int16Array }, progress = 1) {
-  const ctx = canvas.getContext('2d')!;
   const { w, h } = pic;
-  canvas.width = w;
-  canvas.height = h;
-  ctx.clearRect(0, 0, w, h);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
   const shown = Math.ceil(h * progress);
+  const rgb = pic.palette.map((c) => parseInt(c.slice(1), 16));
   for (let y = h - shown; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const v = pic.cells[y * w + x];
       if (v < 0) continue;
-      ctx.fillStyle = pic.palette[v];
-      ctx.fillRect(x, y, 1, 1);
+      const o = (y * w + x) * 4;
+      img.data[o] = rgb[v] >> 16;
+      img.data[o + 1] = (rgb[v] >> 8) & 255;
+      img.data[o + 2] = rgb[v] & 255;
+      img.data[o + 3] = 255;
     }
   }
+  ctx.putImageData(img, 0, 0);
 }

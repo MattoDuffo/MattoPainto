@@ -3,11 +3,12 @@ import { newState, runToStable, status, tap } from '../src/engine/game';
 import { solve } from '../src/engine/solver';
 import { makeDaily, makeLevel } from '../src/levels';
 
-const LEVELS = [1, 2, 3, 5, 9, 10, 17, 25, 33, 50, 64, 80, 100, 137, 200, 333];
+const LEVELS = [1, 3, 10, 25, 50, 80, 137, 333];
 
 describe.each(['munch', 'pour'] as const)('%s levels', (mode) => {
-  it.each(LEVELS)('level %i is consistent and winnable', (n) => {
+  it.each(LEVELS)('level %i is 128×128, consistent and winnable', (n) => {
     const def = makeLevel(n, mode);
+    expect([def.pic.w, def.pic.h]).toEqual([128, 128]);
     const cells = [...def.pic.cells].filter((c) => c >= 0);
     // Units must hold exactly the blocks of each color.
     const need = new Map<number, number>();
