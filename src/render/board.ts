@@ -22,6 +22,7 @@ interface Mover {
 
 interface Leaver {
   unit: Unit;
+  slot: number;
   x: number;
   y: number;
   t0: number;
@@ -225,21 +226,24 @@ export class Board {
       const n = perSlot.get(t.slot) ?? 0;
       perSlot.set(t.slot, n + 1);
       this.bump[t.slot] = now;
-      if (n >= 4 || this.particles.length > 400) continue;
+      if (n >= 3 || this.particles.length > 1500) continue;
       this.particles.push({
         x0: px + (t.x + 0.5) * cell,
         y0: py + (t.y + 0.5) * cell,
         slot: t.slot,
         color: this.def.pic.palette[t.color],
         t0: now,
-        dur: this.def.mode === 'pour' ? 380 : 320,
+        // Blocks drift to their unit slowly so each one feels like it counts.
+        dur: this.def.mode === 'pour' ? 1900 : 1600,
         size: Math.max(4, cell * 2.5),
       });
     }
     if (r.taken.length) sfx.blip(r.taken[0].color);
     for (const f of r.finished) {
-      this.leavers.push({ unit: f.unit, x: this.slotX(f.slot), y: this.L.slotY, t0: now + 260 });
-      setTimeout(() => sfx.full(), 260);
+      // Leave once the last flying blocks have landed.
+      const land = this.def.mode === 'pour' ? 1900 : 1600;
+      this.leavers.push({ unit: f.unit, slot: f.slot, x: this.slotX(f.slot), y: this.L.slotY, t0: now + land });
+      setTimeout(() => sfx.full(), land);
     }
   }
 
@@ -326,6 +330,8 @@ export class Board {
 
     // Units leaving after they are full.
     this.leavers = this.leavers.filter((l) => {
+      // A new unit took the slot: make room right away.
+      if (now < l.t0 && s.slots[l.slot]) l.t0 = now;
       const t = (now - l.t0) / 420;
       if (t < 0) {
         this.unit(l.x, l.y, slotSize * 0.92, l.unit, true, now);

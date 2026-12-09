@@ -76,8 +76,11 @@ export interface TickResult {
 
 export type Status = 'playing' | 'won' | 'lost';
 
-/** Ticks a full unit takes to empty, whatever its size. */
-export const TICKS_PER_UNIT = 30;
+/**
+ * Ticks a full unit takes to fill, whatever its size: 150 ticks is about six
+ * seconds at normal speed, slow enough that each unit feels like it matters.
+ */
+export const TICKS_PER_UNIT = 150;
 export const rateFor = (cap: number) => Math.max(1, Math.ceil(cap / TICKS_PER_UNIT));
 
 /** Sand steps per game tick in Pour. */

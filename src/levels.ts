@@ -69,7 +69,7 @@ function levelArt(level: number, mode: Mode) {
   const rng = mulberry32(hashString(`${mode}:${level}`));
   const { theme } = tourOf(level);
   const shape = difficultyFor(level);
-  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers);
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
   return { rng, theme, shape, art, pic: reduceColors(art.pic, shape.colors) };
 }
 
@@ -93,7 +93,7 @@ export function makeDaily(mode: Mode, key = todayKey()): LevelDef {
   const rng = mulberry32(hashString(`daily:${mode}:${key}`));
   const theme = THEMES[hashString(key) % THEMES.length];
   const shape = difficultyFor(70);
-  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers);
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
   const pic = reduceColors(art.pic, shape.colors);
   return buildLevel(pic, mode, shape.diff, rng, `Daily · ${art.name}`, key);
 }

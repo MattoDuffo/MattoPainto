@@ -110,7 +110,8 @@ Built: milestones 1–4 and 6, plus part of 5.
 - A solver checks every level can be won. Daily puzzles, Image Import, settings (speed, sound, colorblind symbols), offline PWA, GitHub Pages workflow.
 
 Changes from the plan:
-- Art is ~20 hand-drawn sprites plus procedural scenes, palette shuffles and made-up band logos, instead of 150 separate images.
+- Art is 22 subjects drawn as shapes (`src/art/subjects.ts`) at the full 128×128, with lit/shaded tones, outlines and drop shadows, plus procedural backgrounds, palette shuffles and made-up band logos, instead of 150 separate images. The palette is planned per level's color budget (background, subject and outline colors) rather than merged afterwards, so the subject never melts into the background.
+- Absorbing is deliberately slow: a unit takes about cap/150 blocks per tick (`TICKS_PER_UNIT`), so a big cup fills over a few seconds.
 - Munch eats upward from the bottom edge, not from every edge. Every edge was much too easy in testing.
 
 **Pour reworked to match the reference game** (*Sand Drop! – Color Sort Puzzle*):

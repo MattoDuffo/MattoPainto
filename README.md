@@ -11,13 +11,13 @@ A free pixel-art puzzle game for the browser, with rock-and-roll art. No ads, no
 
 - Levels never run out. Each level number always builds the same level, so level 137 is the same for everyone.
 - Every 50 levels is a themed tour: Garage, Metal, Punk, Synthwave, Hip-Hop, Festival. After that come Encore tours.
-- **Every picture is 128×128.** Difficulty never comes from size. It comes from the colors: more of them, spread over more separate layers so the same color keeps coming back, plus a more scrambled order, fewer slots and hidden `?` units. Roadies and cups take many blocks per tick, so a unit still empties in about a second.
+- **Every picture is 128×128.** Difficulty never comes from size. It comes from the colors: more of them, spread over more separate layers so the same color keeps coming back, plus a more scrambled order, fewer slots and hidden `?` units. Roadies and cups take a few blocks per tick, so you can watch each one eat or fill over a few seconds.
 - Every 5th level is a breather and every 10th is a boss.
 - A built-in solver checks that every generated level can be won. Levels are built on a background thread, and the next level is built while you play.
 - **Daily** puzzles for each mode, the same for everyone that day.
 - **Your image:** turn any picture on your device into a level for either mode. It is processed locally and never uploaded.
 
-All art is original. The band names are randomly made up.
+All art is original: 22 subjects (guitars, skulls, amps, boomboxes, robots, a stage with a crowd, made-up band logos and more) drawn as shapes at full 128×128, with shading and an outline. Each level's palette is planned around its color budget, so the subject stays readable even with 3 colors. The band names are randomly made up.
 
 ## Develop
 
