@@ -126,12 +126,14 @@ export function paintingPicture(p: Painting, k: number): Picture {
   const tones = new Int32Array(p.w * p.h);
   const toneOf = pts.map((pt, i) => {
     const c = centers[assign[i]];
-    const m = (j: number) => Math.max(0, Math.min(255, Math.round(c[j] + (pt[j] - c[j]) * 0.85)));
+    // Half way to the real color: enough to show the painting, close enough
+    // that every block clearly belongs to its cup.
+    const m = (j: number) => Math.max(0, Math.min(255, Math.round(c[j] + (pt[j] - c[j]) * 0.5)));
     return (m(0) << 16) | (m(1) << 8) | m(2);
   });
   for (let i = 0; i < cells.length; i++) {
     cells[i] = assign[p.idx[i]];
     tones[i] = toneOf[p.idx[i]];
   }
-  return reduceColors({ w: p.w, h: p.h, palette: centers.map(hex), cells, tones }, k, 60, false);
+  return reduceColors({ w: p.w, h: p.h, palette: centers.map(hex), cells, tones }, k, 45, false);
 }

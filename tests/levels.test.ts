@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newState, runToStable, status, tap, tick } from '../src/engine/game';
 import { solve } from '../src/engine/solver';
-import { makeDaily, makeLevel, paintingFor } from '../src/levels';
+import { levelPicture, makeDaily, makeLevel, paintingFor } from '../src/levels';
+import { colorDist } from '../src/art/compose';
 
 const LEVELS = [1, 3, 10, 25, 50, 80, 137, 333];
 
@@ -48,12 +49,30 @@ describe('paintings', () => {
   it('a painting level keeps the painting look in its tones', () => {
     const def = makeLevel(1, 'pour');
     expect(def.title).toContain(paintingFor(1, 'pour')!.title);
-    expect(def.pic.palette.length).toBeLessThanOrEqual(3);
+    expect(def.pic.palette.length).toBeLessThanOrEqual(5);
     expect(new Set(def.pic.tones).size).toBeGreaterThan(40);
   });
 });
 
 describe('display tones', () => {
+  it.each([1, 3, 20, 45, 120])('every block on level %i looks closest to its own cup color', (n) => {
+    for (const mode of ['munch', 'pour'] as const) {
+      const pic = levelPicture(n, mode);
+      const seen = new Set<number>();
+      for (let i = 0; i < pic.cells.length; i++) {
+        const c = pic.cells[i];
+        const key = pic.tones![i] * 64 + c;
+        if (c < 0 || seen.has(key)) continue;
+        seen.add(key);
+        const t = '#' + pic.tones![i].toString(16).padStart(6, '0');
+        const own = colorDist(t, pic.palette[c]);
+        pic.palette.forEach((p, j) => {
+          if (j !== c) expect(own).toBeLessThan(colorDist(t, p));
+        });
+      }
+    }
+  });
+
   it('pictures are shaded with many more tones than playable colors', () => {
     const def = makeLevel(20, 'munch');
     expect(def.pic.tones?.length).toBe(def.pic.cells.length);

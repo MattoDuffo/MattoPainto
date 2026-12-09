@@ -242,7 +242,7 @@ function importScreen() {
   const prev = el('canvas', { cls: 'preview big' });
   const info = el('p', { cls: 'muted', textContent: 'Pick a picture from your device. It never leaves your phone or computer.' });
   const size = select([32, 64, 96, 128], 128, (n) => `${n}×${n}`);
-  const colors = select([3, 4, 5, 6, 7, 8, 10, 12], 6, (n) => `${n} colors`);
+  const colors = select([4, 6, 8, 10, 12, 16], 8, (n) => `${n} colors`);
   const diff = select([3, 20, 50, 100, 180], 20, (n) => ({ 3: 'Chill', 20: 'Normal', 50: 'Tricky', 100: 'Hard', 180: 'Brutal' })[n]!);
   const playBtns = (['munch', 'pour'] as Mode[]).map((m) =>
     el('button', {

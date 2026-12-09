@@ -130,7 +130,7 @@ function tone(hex: string, amt: number): string {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
 /** A gradient tone: g runs 0 (lit) to 1 (shaded), snapped to `steps` dithered levels. */
-function shade(hex: string, g: number, x: number, y: number, strength = 0.32, steps = 4): string {
+function shade(hex: string, g: number, x: number, y: number, strength = 0.2, steps = 4): string {
   const v = Math.max(0, Math.min(1, g)) * (steps - 1);
   const lo = Math.floor(v);
   const lvl = Math.min(steps - 1, lo + (v - lo > BAYER[(y & 3) * 4 + (x & 3)] ? 1 : 0));
@@ -140,8 +140,8 @@ function shade(hex: string, g: number, x: number, y: number, strength = 0.32, st
 function roleTone(role: string, roles: Record<string, string>, shift: Record<string, number>): string {
   const base = tone(roles[role[0]], shift[role[0]] ?? 0);
   const mod = role.slice(1);
-  if (mod === '+') return tone(base, roles.o === roles[role[0]] && !shift[role[0]] ? 0.22 : 0.32);
-  if (mod === '-') return tone(base, -0.38);
+  if (mod === '+') return tone(base, roles.o === roles[role[0]] && !shift[role[0]] ? 0.2 : 0.26);
+  if (mod === '-') return tone(base, -0.3);
   return base;
 }
 
@@ -184,7 +184,7 @@ function drawSubject(out: Rgb, sh: Rgb, w: number, h: number, subject: Subject, 
       out[i] = roles[r[0]];
       // A soft top-to-bottom falloff on top of the drawn lighting.
       const v = ((y + 0.5 - oy) / box) * 100;
-      sh[i] = r[0] === 'o' && !shift.o ? roleTone(r, roles, shift) : shade(roleTone(r, roles, shift), v / 100, x, y, 0.16, 3);
+      sh[i] = r[0] === 'o' && !shift.o ? roleTone(r, roles, shift) : shade(roleTone(r, roles, shift), v / 100, x, y, 0.1, 3);
     }
   }
 }
@@ -341,7 +341,7 @@ export function colorDist(a: string, b: string): number {
  * tell apart in play are merged even under k.
  */
 /** `shiftTones`: merged blocks' tones move with their color (drawn art) or stay as they are (paintings, photos). */
-export function reduceColors(pic: Picture, k: number, minDist = 60, shiftTones = true): Picture {
+export function reduceColors(pic: Picture, k: number, minDist = 45, shiftTones = true, groups?: number[]): Picture {
   const palette = pic.palette.slice();
   const cells = pic.cells.slice();
   const before = pic.cells;
@@ -357,7 +357,7 @@ export function reduceColors(pic: Picture, k: number, minDist = 60, shiftTones =
     for (let i = 0; i < palette.length; i++) {
       if (!alive[i]) continue;
       for (let j = i + 1; j < palette.length; j++) {
-        if (!alive[j]) continue;
+        if (!alive[j] || (groups && groups[i] !== groups[j])) continue;
         const d = colorDist(palette[i], palette[j]);
         if (d < bd) {
           bd = d;
@@ -402,6 +402,39 @@ export function reduceColors(pic: Picture, k: number, minDist = 60, shiftTones =
 }
 
 const hexOf = (n: number) => '#' + n.toString(16).padStart(6, '0');
+
+/**
+ * Cuts a shaded picture to k playable colors, as finely as the budget allows.
+ * First the base colors (subject, background) are kept apart as in
+ * reduceColors. If there is budget left, shades of the same base become
+ * playable colors of their own (a highlight, a shadow), so each cup only takes
+ * a narrow range of tones. Shades never merge across base colors.
+ */
+export function refineColors(pic: Picture, k: number, minDist = 45): Picture {
+  const base = reduceColors(pic, k, minDist);
+  if (!base.tones || base.palette.length >= k) return base;
+  const index = new Map<number, number>();
+  const palette: string[] = [];
+  const groups: number[] = [];
+  const cells = new Int16Array(base.cells.length);
+  for (let i = 0; i < cells.length; i++) {
+    const c = base.cells[i];
+    if (c < 0) {
+      cells[i] = -1;
+      continue;
+    }
+    const key = base.tones[i] * 64 + c;
+    let j = index.get(key);
+    if (j === undefined) {
+      j = palette.length;
+      index.set(key, j);
+      palette.push(hexOf(base.tones[i]));
+      groups.push(c);
+    }
+    cells[i] = j;
+  }
+  return reduceColors({ w: pic.w, h: pic.h, palette, cells, tones: base.tones }, k, minDist, false, groups);
+}
 
 /**
  * Keeps every tone recognisably its own color: a tone that looks closer to

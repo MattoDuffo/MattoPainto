@@ -19,7 +19,7 @@ A free pixel-art puzzle game for the browser, with rock-and-roll art. No ads, no
 
 **Famous paintings:** two levels in three are a public-domain masterpiece (Van Gogh, Hokusai, Vermeer, Munch, Klimt and more; full list below), shrunk to 128×128. Every block keeps its real color as its display shade, while the puzzle plays with only the level's few colors. Every third level is drawn art from the current tour.
 
-The drawn art is original: 22 subjects (guitars, skulls, amps, boomboxes, robots, a stage with a crowd, made-up band logos and more) drawn as shapes at full 128×128, with shading and an outline. Every block has a playable color plus its own display shade, so pictures show dozens of tones (highlights, shadows, dithered gradients) while the puzzle only uses a few colors: 3 on level 1, rising to 12. A cup or Roadie takes every shade of its color. Imported images keep their real shading the same way. The band names are randomly made up.
+The drawn art is original: 22 subjects (guitars, skulls, amps, boomboxes, robots, a stage with a crowd, made-up band logos and more) drawn as shapes at full 128×128, with shading and an outline. Every block has a playable color plus its own display shade, so pictures show dozens of tones (highlights, shadows, dithered gradients) while each cup or Roadie only takes a narrow band of them: 5 playable colors on level 1, one more every 4 levels, up to 16. Shading counts too: once a level has the colors for it, a highlight or a shadow becomes a color of its own, and every block always looks closest to its own cup's color. Imported images keep their real shading the same way. The band names are randomly made up.
 
 ## Develop
 
