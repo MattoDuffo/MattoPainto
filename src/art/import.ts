@@ -72,5 +72,5 @@ export function quantize(px: [number, number, number][], w: number, h: number, k
     return (m(0) << 16) | (m(1) << 8) | m(2);
   });
   const pic: Picture = { w, h, palette: centers.map(hex), cells: assign, tones };
-  return reduceColors(pic, k, 40);
+  return reduceColors(pic, k, 40, false);
 }
