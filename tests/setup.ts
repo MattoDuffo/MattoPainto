@@ -1,6 +1,7 @@
-// Node has no fetch for bundled files, so load the painting pack from disk.
+// Node can't fetch bundled files, so decode the painting atlas from disk.
 import { readFileSync } from 'fs';
-import { gunzipSync } from 'zlib';
-import { parsePaintings, setPaintings } from '../src/art/paintings';
+import { PNG } from 'pngjs';
+import { paintingsFromAtlas, setPaintings } from '../src/art/paintings';
 
-setPaintings(parsePaintings(new Uint8Array(gunzipSync(readFileSync(new URL('../src/art/paintings.bin.gz', import.meta.url))))));
+const png = PNG.sync.read(readFileSync(new URL('../src/art/paintings.png', import.meta.url)));
+setPaintings(paintingsFromAtlas(png.data, png.width));
