@@ -1,9 +1,11 @@
 // Famous public-domain paintings, shrunk to 128×128 (see scripts/build-paintings.py).
+// The atlas paintings.png is grayscale: each pixel holds its palette index.
 // They are loaded once at start-up; until then, or if loading fails, levels use
 // the drawn art instead.
 import { Picture } from '../engine/game';
 import { reduceColors } from './compose';
-import paintingsUrl from './paintings.bin.gz?url';
+import atlasUrl from './paintings.png?url';
+import { ATLAS_COLS, PAINTINGS } from './paintings-list';
 
 export interface Painting {
   slug: string;
@@ -24,38 +26,37 @@ export const setPaintings = (list: Painting[]) => {
   paintings = list;
 };
 
-/** Reads the unzipped painting pack. */
-export function parsePaintings(buf: Uint8Array): Painting[] {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const jl = dv.getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + jl))) as { slug: string; title: string; artist: string; year: string; colors: number }[];
-  let o = 4 + jl;
-  return head.map((m) => {
-    const palette = buf.slice(o, o + m.colors * 3);
-    o += m.colors * 3;
-    const idx = buf.slice(o, o + SIZE * SIZE);
-    o += SIZE * SIZE;
+/**
+ * Builds the paintings from the atlas pixels. `rgba` is the decoded atlas
+ * (any decoder that gives RGBA); the red channel holds the palette index.
+ */
+export function paintingsFromAtlas(rgba: Uint8Array | Uint8ClampedArray, width: number): Painting[] {
+  return PAINTINGS.map((m, i) => {
+    const bin = atob(m.palette);
+    const palette = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const idx = new Uint8Array(SIZE * SIZE);
+    const ox = (i % ATLAS_COLS) * SIZE;
+    const oy = Math.floor(i / ATLAS_COLS) * SIZE;
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) idx[y * SIZE + x] = rgba[((oy + y) * width + ox + x) * 4];
     return { slug: m.slug, title: m.title, artist: m.artist, year: m.year, w: SIZE, h: SIZE, palette, idx };
   });
 }
 
 let loading: Promise<void> | null = null;
 
-/** Fetches and unpacks the paintings once. Never rejects: on failure the game simply has no paintings. */
+/** Fetches and decodes the paintings once. Never rejects: on failure the game simply has no paintings (drawn art only). */
 export function loadPaintings(): Promise<void> {
   if (!loading) {
     loading = (async () => {
       try {
-        const res = await fetch(paintingsUrl);
+        const res = await fetch(atlasUrl);
         if (!res.ok) return;
-        let buf = new Uint8Array(await res.arrayBuffer());
-        // Some servers unzip .gz files on the way; only unzip if it still is one.
-        if (buf[0] === 0x1f && buf[1] === 0x8b) {
-          if (typeof DecompressionStream === 'undefined') return;
-          const raw = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-          buf = new Uint8Array(raw);
-        }
-        paintings = parsePaintings(buf);
+        // Exact pixel values: no color management, no alpha games.
+        const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const ctx = c.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(bmp, 0, 0);
+        paintings = paintingsFromAtlas(ctx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width);
       } catch {
         paintings = [];
       }
