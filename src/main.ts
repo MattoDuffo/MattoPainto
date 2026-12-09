@@ -1,6 +1,7 @@
 import './style.css';
 import { setSound } from './audio';
 import { imageToPicture } from './art/import';
+import { loadPaintings } from './art/paintings';
 import { LevelDef, Mode, Picture, Status } from './engine/game';
 import { LEVELS_PER_TOUR, levelPicture, todayKey, tourOf } from './levels';
 import { buildLevelAsync, Play } from './play';
@@ -346,14 +347,16 @@ function settings() {
           }
         },
       }),
-      el('p', { cls: 'muted small', textContent: 'MattoPainto is free. No ads, no purchases, no accounts, no tracking. All art is original.' }),
+      el('p', { cls: 'muted small', textContent: 'MattoPainto is free. No ads, no purchases, no accounts, no tracking. Paintings are public-domain works by the old masters (images via Wikimedia Commons); all other art is original.' }),
     ),
   );
 }
 
 // ---------------- Boot ----------------
 
-home();
+// The menus show level pictures, so wait for the paintings (they come from the
+// cache after the first visit).
+void loadPaintings().then(home);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

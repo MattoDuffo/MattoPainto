@@ -340,7 +340,8 @@ export function colorDist(a: string, b: string): number {
  * rarer color is folded into the more common one). Colors that are too alike to
  * tell apart in play are merged even under k.
  */
-export function reduceColors(pic: Picture, k: number, minDist = 60): Picture {
+/** `shiftTones`: merged blocks' tones move with their color (drawn art) or stay as they are (paintings, photos). */
+export function reduceColors(pic: Picture, k: number, minDist = 60, shiftTones = true): Picture {
   const palette = pic.palette.slice();
   const cells = pic.cells.slice();
   const before = pic.cells;
@@ -387,7 +388,7 @@ export function reduceColors(pic: Picture, k: number, minDist = 60): Picture {
   if (pic.tones) {
     tones = pic.tones.slice();
     const rgb = palette.map((c) => parseInt(c.slice(1), 16));
-    for (let i = 0; i < cells.length; i++) {
+    for (let i = 0; shiftTones && i < cells.length; i++) {
       if (cells[i] < 0 || cells[i] === before[i] || tones[i] < 0) continue;
       const from = rgb[before[i]];
       const to = rgb[cells[i]];

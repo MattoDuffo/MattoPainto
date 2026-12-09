@@ -1,7 +1,8 @@
 import { composeArt, reduceColors, THEMES } from './art/compose';
 import { LevelDef, Mode, Picture } from './engine/game';
 import { buildLevel, Difficulty } from './engine/generator';
-import { hashString, mulberry32 } from './engine/rng';
+import { hashString, mulberry32, shuffle } from './engine/rng';
+import { getPaintings, Painting, paintingPicture } from './art/paintings';
 
 export const LEVELS_PER_TOUR = 50;
 
@@ -66,19 +67,37 @@ export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   return { diff, colors, layers };
 }
 
+/**
+ * Two levels in three are a famous painting; every third level is drawn art
+ * from the current tour. Paintings come round in a shuffled order, so all of
+ * them are seen before any repeats, and Munch and Pour start at different
+ * points in that order.
+ */
+export function paintingFor(level: number, mode: Mode): Painting | null {
+  const all = getPaintings();
+  if (!all.length || level % 3 === 0) return null;
+  const k = level - Math.floor(level / 3) - 1 + (mode === 'pour' ? Math.floor(all.length / 2) : 0);
+  const cycle = Math.floor(k / all.length);
+  const order = shuffle(mulberry32(hashString(`paintings:${cycle}`)), all.map((_, i) => i));
+  return all[order[k % all.length]];
+}
+
 function levelArt(level: number, mode: Mode) {
   const rng = mulberry32(hashString(`${mode}:${level}`));
   const { theme } = tourOf(level);
   const shape = difficultyFor(level);
+  const painting = paintingFor(level, mode);
+  if (painting) return { rng, shape, painting, name: painting.title, pic: paintingPicture(painting, shape.colors) };
   const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
-  return { rng, theme, shape, art, pic: reduceColors(art.pic, shape.colors) };
+  return { rng, shape, painting, name: art.name, pic: reduceColors(art.pic, shape.colors) };
 }
 
 export function makeLevel(level: number, mode: Mode): LevelDef {
-  const { rng, theme, shape, art, pic } = levelArt(level, mode);
+  const { rng, shape, painting, name, pic } = levelArt(level, mode);
   const kind = kindOf(level);
-  const sub = kind === 'boss' ? 'Boss level' : kind === 'breather' ? 'Breather' : theme.name;
-  return buildLevel(pic, mode, shape.diff, rng, `Level ${level} · ${art.name}`, sub);
+  const label = painting ? `${painting.artist}, ${painting.year}` : tourOf(level).theme.name;
+  const sub = kind === 'boss' ? `Boss level · ${label}` : kind === 'breather' ? `Breather · ${label}` : label;
+  return buildLevel(pic, mode, shape.diff, rng, `Level ${level} · ${name}`, sub);
 }
 
 /** Just the picture for a level (no solving), for menus. Same art as makeLevel. */
@@ -92,8 +111,14 @@ export function todayKey(d = new Date()): string {
 
 export function makeDaily(mode: Mode, key = todayKey()): LevelDef {
   const rng = mulberry32(hashString(`daily:${mode}:${key}`));
-  const theme = THEMES[hashString(key) % THEMES.length];
   const shape = difficultyFor(70);
+  const all = getPaintings();
+  // Every other day the daily puzzle is a painting.
+  if (all.length && hashString(`daily-kind:${key}`) % 2 === 0) {
+    const p = all[hashString(`daily-painting:${mode}:${key}`) % all.length];
+    return buildLevel(paintingPicture(p, shape.colors), mode, shape.diff, rng, `Daily · ${p.title}`, `${key} · ${p.artist}`);
+  }
+  const theme = THEMES[hashString(key) % THEMES.length];
   const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
   const pic = reduceColors(art.pic, shape.colors);
   return buildLevel(pic, mode, shape.diff, rng, `Daily · ${art.name}`, key);
