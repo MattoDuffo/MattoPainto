@@ -1,6 +1,6 @@
 import { Picture } from '../engine/game';
 import { pick, randInt, Rng, shuffle } from '../engine/rng';
-import { BAND_A, BAND_B, FONT, Sprite, SPRITES, vinyl } from './sprites';
+import { Subject, subjectByName } from './subjects';
 
 export interface Theme {
   name: string;
@@ -19,7 +19,7 @@ export const THEMES: Theme[] = [
     bg: ['#2b1d14', '#5a3820', '#8a5a2b'],
     o: '#120c08',
     fg: ['#e8b04a', '#c0392b', '#f5e6c8', '#3fa34d'],
-    sprites: ['Guitar', 'Amp', 'Cassette', 'Pick', 'Mic', 'Vinyl', 'Note', 'Band'],
+    sprites: ['Guitar', 'Amp', 'Cassette', 'Pick', 'Microphone', 'Vinyl', 'Stage', 'Band'],
     backgrounds: ['bands', 'checker', 'rings', 'split'],
   },
   {
@@ -27,7 +27,7 @@ export const THEMES: Theme[] = [
     bg: ['#0d0d10', '#2a2a33', '#4a0d14'],
     o: '#000000',
     fg: ['#cfd3da', '#b00020', '#ff6a00', '#ffd400'],
-    sprites: ['Skull', 'Lightning', 'Flame', 'Crown', 'Guitar', 'Eye', 'Band'],
+    sprites: ['Skull', 'Lightning', 'Flames', 'Crown', 'Guitar', 'Eye', 'Band'],
     backgrounds: ['rays', 'bands', 'split', 'stars'],
   },
   {
@@ -35,7 +35,7 @@ export const THEMES: Theme[] = [
     bg: ['#ff2d95', '#141414', '#00d9e8'],
     o: '#0a0a0a',
     fg: ['#fff200', '#ffffff', '#39ff14', '#ff6a00'],
-    sprites: ['Spray Can', 'Heart', 'Skull', 'Star', 'Lightning', 'Pick', 'Band'],
+    sprites: ['Spray Can', 'Heart', 'Skull', 'Rock Star', 'Lightning', 'Pick', 'Band'],
     backgrounds: ['checker', 'split', 'rays', 'bands'],
   },
   {
@@ -43,7 +43,7 @@ export const THEMES: Theme[] = [
     bg: ['#1a0b3d', '#45127a', '#ff3c8e'],
     o: '#0b0420',
     fg: ['#ffd319', '#ff2975', '#00f0ff', '#8c1eff'],
-    sprites: ['Palm', 'Vinyl', 'Headphones', 'Robot', 'Star', 'Cassette', 'Band'],
+    sprites: ['Palm Sunset', 'Vinyl', 'Headphones', 'Robot', 'Rock Star', 'Cassette', 'Band'],
     backgrounds: ['sunset', 'sunset', 'stars', 'rings'],
   },
   {
@@ -51,7 +51,7 @@ export const THEMES: Theme[] = [
     bg: ['#ffc400', '#1b1b1b', '#ff6b00'],
     o: '#111111',
     fg: ['#00b4ff', '#e10600', '#ffffff', '#00c853'],
-    sprites: ['Boombox', 'Crown', 'Mic', 'Headphones', 'Spray Can', 'Vinyl', 'Band'],
+    sprites: ['Boombox', 'Crown', 'Microphone', 'Headphones', 'Spray Can', 'Vinyl', 'Band'],
     backgrounds: ['bands', 'checker', 'rays', 'split'],
   },
   {
@@ -59,7 +59,7 @@ export const THEMES: Theme[] = [
     bg: ['#14213d', '#2a9d8f', '#e9c46a'],
     o: '#0a1020',
     fg: ['#f4a261', '#e76f51', '#ffffff', '#8ac926'],
-    sprites: ['Drum', 'Star', 'Heart', 'Ghost', 'Note', 'Flame', 'Band'],
+    sprites: ['Drum Kit', 'Rock Star', 'Heart', 'Ghost', 'Stage', 'Flames', 'Band'],
     backgrounds: ['rings', 'stars', 'rays', 'sunset'],
   },
 ];
@@ -72,38 +72,76 @@ export interface Art {
 type Rgb = string[]; // css hex per cell
 
 /** Draws an original picture of size w×h in the given theme. */
-export function composeArt(theme: Theme, w: number, h: number, rng: Rng, layers = 4): Art {
+export function composeArt(theme: Theme, w: number, h: number, rng: Rng, layers = 4, only?: string, colors = 9): Art {
   const fg = shuffle(rng, theme.fg.slice());
-  const roles: Record<string, string> = { o: theme.o, a: fg[0], b: fg[1], c: fg[2], d: fg[3] };
   const bgCols = shuffle(rng, theme.bg.slice());
+  // Plan the palette to fit the level's color budget instead of merging colors
+  // afterwards, which would melt the subject into the background.
+  const nb = colors <= 4 ? 1 : colors <= 6 ? 2 : 3; // background colors
+  const nf = Math.max(1, Math.min(4, colors - nb - 1)); // subject colors besides outline
+  const roles: Record<string, string> = { o: theme.o, a: fg[0], b: fg[1], c: fg[2], d: fg[3] };
+  // Roles the budget can't afford borrow a color that's already in use.
+  const fallback: Record<string, string> = { b: 'o', c: nf >= 2 ? 'b' : 'a', d: nf >= 3 ? 'c' : nf >= 2 ? 'b' : 'a' };
+  for (const k of ['b', 'c', 'd'].slice(nf - 1)) roles[k] = roles[fallback[k] === 'o' ? 'o' : fallback[k]];
+  const shades = colors >= 8;
   // From 8 layers on, the subject's own colors also turn up in the background,
   // so the same color sits in several separate places.
-  const extra = Math.max(0, Math.min(4, Math.floor((layers - 6) / 2)));
-  const lp = [...bgCols, ...fg.slice(0, extra), ...(layers >= 14 ? [theme.o] : [])];
+  const extra = Math.max(0, Math.min(nf, Math.floor((layers - 6) / 2)));
+  const lp = [...bgCols.slice(0, nb), ...fg.slice(0, extra), ...(layers >= 14 ? [theme.o] : [])];
   const out: Rgb = new Array(w * h).fill(bgCols[0]);
-  drawBackground(out, w, h, pick(rng, theme.backgrounds), lp, layers, roles, rng);
-
-  let subject = pick(rng, theme.sprites);
-  let name = subject;
-  if (subject === 'Band') {
-    const band = `${pick(rng, BAND_A)} ${pick(rng, BAND_B)}`;
-    if (drawBandLogo(out, w, h, band, roles)) name = titleCase(band);
-    else subject = pick(rng, theme.sprites.filter((s) => s !== 'Band'));
-  }
-  if (subject !== 'Band') {
-    const sprite = subject === 'Vinyl' ? vinyl(Math.floor(Math.min(w, h) * 0.78)) : SPRITES.find((s) => s.name === subject)!;
-    drawSprite(out, w, h, sprite, roles);
-    name = subject;
-  }
-  return { pic: toPicture(out, w, h), name };
+  const subject = subjectByName(only ?? pick(rng, theme.sprites));
+  const bg: Bg = subject.name === 'Palm Sunset' ? 'sunset' : subject.name === 'Stage' ? pick(rng, ['rays', 'stars'] as Bg[]) : pick(rng, theme.backgrounds);
+  drawBackground(out, w, h, bg, lp, layers, roles, rng);
+  const params = subject.setup?.(rng) ?? {};
+  drawSubject(out, w, h, subject, params, roles, shades);
+  return { pic: toPicture(out, w, h), name: subject.title?.(params) ?? subject.name };
 }
 
-function titleCase(s: string) {
-  return s
-    .toLowerCase()
-    .split(' ')
-    .map((p) => p[0].toUpperCase() + p.slice(1))
-    .join(' ');
+/** Lighter (amt > 0) or darker (amt < 0) version of a hex color, as hex. */
+function tone(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return '#' + [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)].map((c) => c.toString(16).padStart(2, '0')).join('');
+}
+
+function roleColor(role: string, roles: Record<string, string>, shades: boolean): string {
+  const base = roles[role[0]];
+  const mod = role.slice(1);
+  if (!shades) return base;
+  if (mod === '+') return tone(base, roles.o === base ? 0.22 : 0.32);
+  if (mod === '-') return tone(base, -0.38);
+  return base;
+}
+
+/**
+ * Draws a subject at full resolution. Ordinary subjects sit centred at 88% of
+ * the frame with a two-pixel outline and a drop shadow; scenes fill the frame.
+ */
+function drawSubject(out: Rgb, w: number, h: number, subject: Subject, params: Record<string, unknown>, roles: Record<string, string>, shades: boolean) {
+  const box = subject.scene ? Math.max(w, h) : Math.min(w, h) * 0.88;
+  const ox = (w - box) / 2;
+  const oy = (h - box) / 2;
+  const layer: (string | null)[] = new Array(w * h).fill(null);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const r = subject.draw(((x + 0.5 - ox) / box) * 100, ((y + 0.5 - oy) / box) * 100, params);
+      if (r) layer[y * w + x] = roleColor(r, roles, shades);
+    }
+  }
+  if (!subject.scene) {
+    const t = Math.max(1, Math.round(w / 64));
+    const shadow = Math.max(2, Math.round(w / 40));
+    const has = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && layer[y * w + x] !== null;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (has(x, y)) continue;
+        let edge = false;
+        for (let dy = -t; dy <= t && !edge; dy++) for (let dx = -t; dx <= t && !edge; dx++) edge = has(x + dx, y + dy);
+        if (edge || has(x - shadow, y - shadow)) out[y * w + x] = roles.o;
+      }
+    }
+  }
+  for (let i = 0; i < layer.length; i++) if (layer[i]) out[i] = layer[i]!;
 }
 
 /** A run of n colors from the palette with no two neighbours the same. */
@@ -201,68 +239,6 @@ function drawBackground(out: Rgb, w: number, h: number, kind: Bg, lp: string[], 
       }
     }
   }
-}
-
-function drawSprite(out: Rgb, w: number, h: number, sprite: Sprite, roles: Record<string, string>) {
-  const sh = sprite.rows.length;
-  const sw = Math.max(...sprite.rows.map((r) => r.length));
-  // Whole-number zoom when the sprite fits, plain downsampling when it doesn't.
-  const fit = Math.min((w * 0.86) / sw, (h * 0.86) / sh);
-  const scale = fit >= 1 ? Math.floor(fit) : Math.min(w / sw, h / sh);
-  const dw = Math.round(sw * scale);
-  const dh = Math.round(sh * scale);
-  const ox = Math.floor((w - dw) / 2);
-  const oy = Math.floor((h - dh) / 2);
-  for (let y = 0; y < dh; y++) {
-    for (let x = 0; x < dw; x++) {
-      const ch = sprite.rows[Math.floor(y / scale)][Math.floor(x / scale)] ?? '.';
-      if (ch === '.') continue;
-      const px = ox + x;
-      const py = oy + y;
-      if (px >= 0 && py >= 0 && px < w && py < h) out[py * w + px] = roles[ch];
-    }
-  }
-}
-
-function drawBandLogo(out: Rgb, w: number, h: number, band: string, roles: Record<string, string>): boolean {
-  const words = band.split(' ');
-  const longest = Math.max(...words.map((s) => s.length));
-  const textW = longest * 4 - 1;
-  if (textW + 4 > w) return false;
-  const scale = Math.max(1, Math.floor((w - 4) / (textW + 0)));
-  const s = Math.min(scale, Math.floor((h - 6) / (words.length * 6)));
-  if (s < 1) return false;
-  const lineH = 6 * s;
-  const blockH = words.length * lineH - s;
-  const top = Math.floor((h - blockH) / 2);
-  // Banner behind the text.
-  for (let y = top - 2; y < top + blockH + 2; y++) {
-    for (let x = 0; x < w; x++) if (y >= 0 && y < h) out[y * w + x] = y === top - 2 || y === top + blockH + 1 ? roles.b : roles.o;
-  }
-  const mask = new Uint8Array(w * h);
-  words.forEach((word, li) => {
-    const ww = (word.length * 4 - 1) * s;
-    const left = Math.floor((w - ww) / 2);
-    const y0 = top + li * lineH;
-    [...word].forEach((ch, ci) => {
-      const glyph = FONT[ch];
-      if (!glyph) return;
-      for (let gy = 0; gy < 5 * s; gy++) {
-        for (let gx = 0; gx < 3 * s; gx++) {
-          if (glyph[Math.floor(gy / s)][Math.floor(gx / s)] !== '#') continue;
-          const px = left + ci * 4 * s + gx;
-          const py = y0 + gy;
-          if (px >= 0 && py >= 0 && px < w && py < h) mask[py * w + px] = 1;
-        }
-      }
-    });
-  });
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue;
-    const y = Math.floor(i / w);
-    out[i] = y - top < (words.length * lineH) / 2 ? roles.a : roles.c;
-  }
-  return true;
 }
 
 export function toPicture(out: Rgb, w: number, h: number): Picture {
