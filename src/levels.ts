@@ -1,4 +1,4 @@
-import { composeArt, reduceColors, THEMES } from './art/compose';
+import { composeArt, refineColors, THEMES } from './art/compose';
 import { LevelDef, Mode, Picture } from './engine/game';
 import { buildLevel, Difficulty } from './engine/generator';
 import { hashString, mulberry32, shuffle } from './engine/rng';
@@ -38,8 +38,8 @@ export interface LevelShape {
 export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   const n = level;
   const kind = kindOf(n);
-  // 3 colors at the start, 9 by level 30, then one more every 15 levels up to 12.
-  let colors = n < 30 ? 3 + Math.floor(n / 5) : Math.min(12, 9 + Math.floor((n - 30) / 15));
+  // Many narrow colors: 5 at the start, one more every 4 levels, up to 16.
+  let colors = Math.min(16, 5 + Math.floor(n / 4));
   let layers = Math.min(20, 3 + Math.floor(n / 4));
   const lanes = n < 4 ? 2 : n < 15 ? 3 : n < 60 ? 4 : 5;
   const slots = n < 50 ? 5 : 4;
@@ -53,7 +53,7 @@ export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
   if (kind === 'boss') {
     swaps = Math.floor(swaps * 1.6) + 6;
     layers += 3;
-    colors = Math.min(12, colors + 1);
+    colors = Math.min(16, colors + 1);
   }
   const diff: Difficulty = {
     lanes,
@@ -73,6 +73,12 @@ export function difficultyFor(level: number, cells = SIZE * SIZE): LevelShape {
  * them are seen before any repeats, and Munch and Pour start at different
  * points in that order.
  */
+/**
+ * Drawn art plans about two thirds of the colors as separate shapes and
+ * leaves the rest to split shades (highlights, shadows) into colors of their own.
+ */
+const planColors = (colors: number) => Math.max(3, Math.round(colors * 0.65));
+
 export function paintingFor(level: number, mode: Mode): Painting | null {
   const all = getPaintings();
   if (!all.length || level % 3 === 0) return null;
@@ -88,8 +94,8 @@ function levelArt(level: number, mode: Mode) {
   const shape = difficultyFor(level);
   const painting = paintingFor(level, mode);
   if (painting) return { rng, shape, painting, name: painting.title, pic: paintingPicture(painting, shape.colors) };
-  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
-  return { rng, shape, painting, name: art.name, pic: reduceColors(art.pic, shape.colors) };
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, planColors(shape.colors));
+  return { rng, shape, painting, name: art.name, pic: refineColors(art.pic, shape.colors) };
 }
 
 export function makeLevel(level: number, mode: Mode): LevelDef {
@@ -119,8 +125,8 @@ export function makeDaily(mode: Mode, key = todayKey()): LevelDef {
     return buildLevel(paintingPicture(p, shape.colors), mode, shape.diff, rng, `Daily · ${p.title}`, `${key} · ${p.artist}`);
   }
   const theme = THEMES[hashString(key) % THEMES.length];
-  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, shape.colors);
-  const pic = reduceColors(art.pic, shape.colors);
+  const art = composeArt(theme, SIZE, SIZE, rng, shape.layers, undefined, planColors(shape.colors));
+  const pic = refineColors(art.pic, shape.colors);
   return buildLevel(pic, mode, shape.diff, rng, `Daily · ${art.name}`, key);
 }
 
