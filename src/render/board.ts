@@ -1,7 +1,7 @@
 import { sfx } from '../audio';
 import { addSlot, cloneState, GameState, LevelDef, newState, Status, status, tap, tick, Unit } from '../engine/game';
 
-export const SYMBOLS = ['●', '▲', '■', '◆', '★', '✚', '♥', '☾', '✖', '♣', '⬟', '☀'];
+export const SYMBOLS = ['●', '▲', '■', '◆', '★', '✚', '♥', '☾', '✖', '♣', '⬟', '☀', '♠', '✿', '☂', '♪'];
 
 interface Particle {
   x0: number;
