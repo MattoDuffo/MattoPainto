@@ -1,6 +1,7 @@
 import './style.css';
 import { setSound } from './audio';
 import { imageToPicture } from './art/import';
+import { loadPaintings } from './art/paintings';
 import { LevelDef, Mode, Picture, Status } from './engine/game';
 import { LEVELS_PER_TOUR, levelPicture, todayKey, tourOf } from './levels';
 import { buildLevelAsync, Play } from './play';
@@ -241,7 +242,7 @@ function importScreen() {
   const prev = el('canvas', { cls: 'preview big' });
   const info = el('p', { cls: 'muted', textContent: 'Pick a picture from your device. It never leaves your phone or computer.' });
   const size = select([32, 64, 96, 128], 128, (n) => `${n}×${n}`);
-  const colors = select([3, 4, 5, 6, 7, 8, 10], 6, (n) => `${n} colors`);
+  const colors = select([3, 4, 5, 6, 7, 8, 10, 12], 6, (n) => `${n} colors`);
   const diff = select([3, 20, 50, 100, 180], 20, (n) => ({ 3: 'Chill', 20: 'Normal', 50: 'Tricky', 100: 'Hard', 180: 'Brutal' })[n]!);
   const playBtns = (['munch', 'pour'] as Mode[]).map((m) =>
     el('button', {
@@ -346,14 +347,16 @@ function settings() {
           }
         },
       }),
-      el('p', { cls: 'muted small', textContent: 'MattoPainto is free. No ads, no purchases, no accounts, no tracking. All art is original.' }),
+      el('p', { cls: 'muted small', textContent: 'MattoPainto is free. No ads, no purchases, no accounts, no tracking. Paintings are public-domain works by the old masters (images via Wikimedia Commons); all other art is original.' }),
     ),
   );
 }
 
 // ---------------- Boot ----------------
 
-home();
+// The menus show level pictures, so wait for the paintings (they come from the
+// cache after the first visit).
+void loadPaintings().then(home);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { newState, runToStable, status, tap } from '../src/engine/game';
+import { newState, runToStable, status, tap, tick } from '../src/engine/game';
 import { solve } from '../src/engine/solver';
-import { makeDaily, makeLevel } from '../src/levels';
+import { makeDaily, makeLevel, paintingFor } from '../src/levels';
 
 const LEVELS = [1, 3, 10, 25, 50, 80, 137, 333];
 
@@ -28,6 +28,63 @@ describe.each(['munch', 'pour'] as const)('%s levels', (mode) => {
 
   it('daily level builds', () => {
     expect(makeDaily(mode, '2026-12-06').lanes.length).toBeGreaterThan(0);
+  });
+});
+
+describe('paintings', () => {
+  it('two levels in three are paintings, and they come round without repeats', () => {
+    const seen = new Set<string>();
+    for (let n = 1; n <= 60; n++) {
+      const p = paintingFor(n, 'munch');
+      expect(p === null).toBe(n % 3 === 0);
+      if (p) {
+        expect(seen.has(p.slug)).toBe(false);
+        seen.add(p.slug);
+      }
+    }
+    expect(seen.size).toBe(40);
+  });
+
+  it('a painting level keeps the painting look in its tones', () => {
+    const def = makeLevel(1, 'pour');
+    expect(def.title).toContain(paintingFor(1, 'pour')!.title);
+    expect(def.pic.palette.length).toBeLessThanOrEqual(3);
+    expect(new Set(def.pic.tones).size).toBeGreaterThan(40);
+  });
+});
+
+describe('display tones', () => {
+  it('pictures are shaded with many more tones than playable colors', () => {
+    const def = makeLevel(20, 'munch');
+    expect(def.pic.tones?.length).toBe(def.pic.cells.length);
+    expect(new Set(def.pic.tones).size).toBeGreaterThan(def.pic.palette.length * 3);
+  });
+
+  it('tones travel with the sand in Pour', () => {
+    const def = makeLevel(5, 'pour');
+    const s = newState(def, true);
+    const pairs = (st: typeof s) => {
+      const m = new Map<string, number>();
+      for (let i = 0; i < st.cells.length; i++) if (st.cells[i] >= 0) {
+        const k = `${st.cells[i]}:${st.tones![i]}`;
+        m.set(k, (m.get(k) ?? 0) + 1);
+      }
+      return m;
+    };
+    const start = pairs(s);
+    // Take some sand, let the rest slide, and check no grain changed its look.
+    tap(s, 0);
+    let taken = 0;
+    for (let i = 0; i < 40; i++) taken += tick(s).taken.length;
+    expect(taken).toBeGreaterThan(0);
+    const after = pairs(s);
+    let lost = 0;
+    for (const [k, n] of start) {
+      expect(after.get(k) ?? 0).toBeLessThanOrEqual(n);
+      lost += n - (after.get(k) ?? 0);
+    }
+    expect(lost).toBe(taken);
+    for (const k of after.keys()) expect(start.has(k)).toBe(true);
   });
 });
 

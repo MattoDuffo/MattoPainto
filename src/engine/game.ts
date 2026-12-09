@@ -32,6 +32,10 @@ export interface Picture {
   h: number;
   palette: string[]; // index -> css color
   cells: Int16Array; // palette index, -1 = empty
+  // Optional display color per cell (0xRRGGBB). A block plays as its palette
+  // color but is drawn in its own tone, so the art can be shaded and detailed
+  // while only a few colors matter for the puzzle.
+  tones?: Int32Array;
 }
 
 export interface LevelDef {
@@ -48,6 +52,7 @@ export interface GameState {
   w: number;
   h: number;
   cells: Int16Array;
+  tones: Int32Array | null; // display tones, moved with the sand (only for drawing)
   lanes: Unit[][];
   slots: (Unit | null)[];
   remaining: number;
@@ -65,6 +70,7 @@ export interface TakeEvent {
   x: number;
   y: number;
   color: number;
+  tone: number; // display color (0xRRGGBB), or -1 for the palette color
   slot: number;
 }
 
@@ -76,8 +82,11 @@ export interface TickResult {
 
 export type Status = 'playing' | 'won' | 'lost';
 
-/** Ticks a full unit takes to empty, whatever its size. */
-export const TICKS_PER_UNIT = 30;
+/**
+ * Ticks a full unit takes to fill, whatever its size: 150 ticks is about six
+ * seconds at normal speed, slow enough that each unit feels like it matters.
+ */
+export const TICKS_PER_UNIT = 150;
 export const rateFor = (cap: number) => Math.max(1, Math.ceil(cap / TICKS_PER_UNIT));
 
 /** Sand steps per game tick in Pour. */
@@ -97,7 +106,8 @@ function munchKeys(w: number, h: number): Int32Array {
   return k;
 }
 
-export function newState(def: LevelDef): GameState {
+/** `withTones` keeps the display tones; the solver and generator don't need them. */
+export function newState(def: LevelDef, withTones = false): GameState {
   const { w, h } = def.pic;
   const cells = def.pic.cells.slice();
   const s: GameState = {
@@ -105,6 +115,7 @@ export function newState(def: LevelDef): GameState {
     w,
     h,
     cells,
+    tones: withTones && def.pic.tones ? def.pic.tones.slice() : null,
     lanes: def.lanes.map((l) => l.map((u) => ({ ...u }))),
     slots: new Array(def.slots).fill(null),
     remaining: 0,
@@ -141,6 +152,7 @@ export function cloneState(s: GameState): GameState {
   return {
     ...s,
     cells: s.cells.slice(),
+    tones: s.tones ? s.tones.slice() : null,
     lanes: s.lanes.map((l) => l.map((u) => ({ ...u }))),
     slots: s.slots.map((u) => (u ? { ...u } : null)),
     outside: s.outside.slice(),
@@ -268,8 +280,10 @@ export function stepSand(s: GameState): boolean {
 
   const movedGen = freshStamp(w * h);
   let any = false;
+  const tones = s.tones;
   const move = (from: number, to: number) => {
     cells[to] = cells[from];
+    if (tones) tones[to] = tones[from];
     cells[from] = -1;
     stamp[to] = movedGen;
     s.cand.push(to);
@@ -371,7 +385,7 @@ export function tick(s: GameState): TickResult {
       const idx = pickCell(s, u.color, i);
       if (idx < 0) break;
       const x = idx % s.w;
-      res.taken.push({ x, y: (idx - x) / s.w, color: u.color, slot: i });
+      res.taken.push({ x, y: (idx - x) / s.w, color: u.color, tone: s.tones ? s.tones[idx] : -1, slot: i });
       removeCell(s, idx);
       u.left--;
     }

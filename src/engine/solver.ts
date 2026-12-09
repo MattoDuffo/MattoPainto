@@ -31,20 +31,21 @@ export function solve(def: LevelDef, budget = 4000): SolveResult {
     if (!s.slots.includes(null)) return false;
 
     const front = frontierColors(s);
-    const tried = new Set<string>();
-    const options: { lane: number; score: number; id: number }[] = [];
+    const options: { lane: number; score: number; id: number; sig: string }[] = [];
     s.lanes.forEach((l, i) => {
       const u = l[0];
       if (!u) return;
-      const sig = `${u.color}:${u.cap}:${l.length}`;
-      if (tried.has(sig)) return;
-      tried.add(sig);
-      options.push({ lane: i, score: front.has(u.color) ? 1 : 0, id: u.id });
+      options.push({ lane: i, score: front.has(u.color) ? 1 : 0, id: u.id, sig: `${u.color}:${u.cap}:${l.length}` });
     });
     // Units the generator peeled earlier usually belong earlier; reachable colors first.
     options.sort((a, b) => b.score - a.score || a.id - b.id);
+    // Look-alike units are tried once, keeping the earliest: units take in the
+    // order they were sent out, so the earliest is the one the plan expects.
+    const tried = new Set<string>();
 
     for (const o of options) {
+      if (tried.has(o.sig)) continue;
+      tried.add(o.sig);
       const s2 = cloneState(s);
       tap(s2, o.lane);
       runToStable(s2);

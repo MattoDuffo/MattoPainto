@@ -22,6 +22,7 @@ interface Mover {
 
 interface Leaver {
   unit: Unit;
+  slot: number;
   x: number;
   y: number;
   t0: number;
@@ -64,7 +65,7 @@ export class Board {
     this.ctx = canvas.getContext('2d')!;
     this.def = def;
     this.opts = opts;
-    this.state = newState(def);
+    this.state = newState(def, true);
     canvas.addEventListener('pointerdown', this.onPointer);
     window.addEventListener('resize', this.resize);
     this.resize();
@@ -122,8 +123,10 @@ export class Board {
       });
     }
     const px = new Uint32Array(this.img.data.buffer);
-    const cells = this.state.cells;
-    for (let i = 0; i < cells.length; i++) px[i] = cells[i] >= 0 ? this.rgb[cells[i]] : 0;
+    const { cells, tones } = this.state;
+    const abgr = (n: number) => (0xff << 24) | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255);
+    if (tones) for (let i = 0; i < cells.length; i++) px[i] = cells[i] >= 0 ? (tones[i] >= 0 ? abgr(tones[i]) : this.rgb[cells[i]]) : 0;
+    else for (let i = 0; i < cells.length; i++) px[i] = cells[i] >= 0 ? this.rgb[cells[i]] : 0;
     this.off.getContext('2d')!.putImageData(this.img, 0, 0);
   }
 
@@ -225,21 +228,24 @@ export class Board {
       const n = perSlot.get(t.slot) ?? 0;
       perSlot.set(t.slot, n + 1);
       this.bump[t.slot] = now;
-      if (n >= 4 || this.particles.length > 400) continue;
+      if (n >= 3 || this.particles.length > 1500) continue;
       this.particles.push({
         x0: px + (t.x + 0.5) * cell,
         y0: py + (t.y + 0.5) * cell,
         slot: t.slot,
-        color: this.def.pic.palette[t.color],
+        color: t.tone >= 0 ? '#' + t.tone.toString(16).padStart(6, '0') : this.def.pic.palette[t.color],
         t0: now,
-        dur: this.def.mode === 'pour' ? 380 : 320,
+        // Blocks drift to their unit slowly so each one feels like it counts.
+        dur: this.def.mode === 'pour' ? 1900 : 1600,
         size: Math.max(4, cell * 2.5),
       });
     }
     if (r.taken.length) sfx.blip(r.taken[0].color);
     for (const f of r.finished) {
-      this.leavers.push({ unit: f.unit, x: this.slotX(f.slot), y: this.L.slotY, t0: now + 260 });
-      setTimeout(() => sfx.full(), 260);
+      // Leave once the last flying blocks have landed.
+      const land = this.def.mode === 'pour' ? 1900 : 1600;
+      this.leavers.push({ unit: f.unit, slot: f.slot, x: this.slotX(f.slot), y: this.L.slotY, t0: now + land });
+      setTimeout(() => sfx.full(), land);
     }
   }
 
@@ -326,6 +332,8 @@ export class Board {
 
     // Units leaving after they are full.
     this.leavers = this.leavers.filter((l) => {
+      // A new unit took the slot: make room right away.
+      if (now < l.t0 && s.slots[l.slot]) l.t0 = now;
       const t = (now - l.t0) / 420;
       if (t < 0) {
         this.unit(l.x, l.y, slotSize * 0.92, l.unit, true, now);
@@ -496,7 +504,7 @@ function shade(hex: string, amt: number): string {
 }
 
 /** Draws a whole picture into a canvas (menus, previews and the win reveal). */
-export function drawPicture(canvas: HTMLCanvasElement, pic: { w: number; h: number; palette: string[]; cells: Int16Array }, progress = 1) {
+export function drawPicture(canvas: HTMLCanvasElement, pic: { w: number; h: number; palette: string[]; cells: Int16Array; tones?: Int32Array }, progress = 1) {
   const { w, h } = pic;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
@@ -509,9 +517,11 @@ export function drawPicture(canvas: HTMLCanvasElement, pic: { w: number; h: numb
       const v = pic.cells[y * w + x];
       if (v < 0) continue;
       const o = (y * w + x) * 4;
-      img.data[o] = rgb[v] >> 16;
-      img.data[o + 1] = (rgb[v] >> 8) & 255;
-      img.data[o + 2] = rgb[v] & 255;
+      const t = pic.tones ? pic.tones[y * w + x] : -1;
+      const c = t >= 0 ? t : rgb[v];
+      img.data[o] = c >> 16;
+      img.data[o + 1] = (c >> 8) & 255;
+      img.data[o + 2] = c & 255;
       img.data[o + 3] = 255;
     }
   }

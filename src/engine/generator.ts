@@ -29,18 +29,21 @@ export function buildLevel(
   // exactly because cups take in the order they were sent out.
   const seq = mode === 'pour' ? peelTogether(pic, diff, rng) : peel(pic, mode, diff, rng);
 
-  // Each failed check replays the whole level, so Pour starts gentler and
-  // tries fewer times.
+  // Each check replays the whole level at the cups' slow pour rate, so Pour
+  // gets one scramble, checked without backtracking: a scramble that needs a
+  // lot of searching to win is too fiddly anyway.
   let swaps = mode === 'pour' ? Math.min(diff.swaps, seq.length) : diff.swaps;
-  const tries = mode === 'pour' ? 3 : 5;
+  // A Pour level with very many cups is hard enough as planned.
+  const tries = mode === 'pour' ? (seq.length > 150 ? 0 : 1) : 5;
   for (let attempt = 0; attempt < tries; attempt++) {
     const order = scramble(seq, swaps, diff.window, rng);
     const def = makeDef(pic, mode, order, diff, rng, title, subtitle);
-    if (solve(def, mode === 'pour' ? seq.length * 2 : 1200).solved) return def;
+    if (solve(def, mode === 'pour' ? seq.length + 2 : 1200).solved) return def;
     swaps = Math.floor(swaps / 3);
   }
-  // The unscrambled peel order with plenty of slots is always winnable.
-  return makeDef(pic, mode, seq, { ...diff, hiddenFrac: 0 }, rng, title, subtitle);
+  // The unscrambled peel order is always winnable. Hidden "?" units only hide
+  // information, so they stay.
+  return makeDef(pic, mode, seq, diff, rng, title, subtitle);
 }
 
 function peel(pic: Picture, mode: Mode, diff: Difficulty, rng: Rng): Unit[] {
