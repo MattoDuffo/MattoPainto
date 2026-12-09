@@ -111,6 +111,7 @@ Built: milestones 1–4 and 6, plus part of 5.
 
 Changes from the plan:
 - Art is 22 subjects drawn as shapes (`src/art/subjects.ts`) at the full 128×128, with lit/shaded tones, outlines and drop shadows, plus procedural backgrounds, palette shuffles and made-up band logos, instead of 150 separate images. The palette is planned per level's color budget (background, subject and outline colors) rather than merged afterwards, so the subject never melts into the background.
+- Pictures separate look from play: `Picture.tones` holds a display color per block (moved with the sand in Pour), while `cells` holds the playable color. Shading, gradients and drop shadows only change tones, so a 4-color level still shows 30+ tones. Playable colors run 3 → 9 by level 30, then +1 every 15 levels up to 12; themes have 5 background colors and 2 accents to support that.
 - Absorbing is deliberately slow: a unit takes about cap/150 blocks per tick (`TICKS_PER_UNIT`), so a big cup fills over a few seconds.
 - Munch eats upward from the bottom edge, not from every edge. Every edge was much too easy in testing.
 

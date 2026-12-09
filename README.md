@@ -17,7 +17,7 @@ A free pixel-art puzzle game for the browser, with rock-and-roll art. No ads, no
 - **Daily** puzzles for each mode, the same for everyone that day.
 - **Your image:** turn any picture on your device into a level for either mode. It is processed locally and never uploaded.
 
-All art is original: 22 subjects (guitars, skulls, amps, boomboxes, robots, a stage with a crowd, made-up band logos and more) drawn as shapes at full 128×128, with shading and an outline. Each level's palette is planned around its color budget, so the subject stays readable even with 3 colors. The band names are randomly made up.
+All art is original: 22 subjects (guitars, skulls, amps, boomboxes, robots, a stage with a crowd, made-up band logos and more) drawn as shapes at full 128×128, with shading and an outline. Every block has a playable color plus its own display shade, so pictures show dozens of tones (highlights, shadows, dithered gradients) while the puzzle only uses a few colors: 3 on level 1, rising to 12. A cup or Roadie takes every shade of its color. Imported images keep their real shading the same way. The band names are randomly made up.
 
 ## Develop
 

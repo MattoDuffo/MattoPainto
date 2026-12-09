@@ -64,6 +64,13 @@ export function quantize(px: [number, number, number][], w: number, h: number, k
     });
   }
   const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
-  const pic: Picture = { w, h, palette: centers.map(hex), cells: assign };
+  // Blocks play as their cluster's color but keep most of their own shade, so
+  // the photo still looks like itself.
+  const tones = Int32Array.from(px, (p, i) => {
+    const c = centers[assign[i]];
+    const m = (j: number) => Math.max(0, Math.min(255, Math.round(c[j] + (p[j] - c[j]) * 0.75)));
+    return (m(0) << 16) | (m(1) << 8) | m(2);
+  });
+  const pic: Picture = { w, h, palette: centers.map(hex), cells: assign, tones };
   return reduceColors(pic, k, 40);
 }
